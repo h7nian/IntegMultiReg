@@ -1,7 +1,0 @@
-"outcome","measure","method","subgroup","mean","sd","rounds"
-"binary","AUC","IMR","all",0.619328703703704,0.0287767998321984,5
-"binary","AUC","BMS","all",0.60787037037037,0.0241802954031122,5
-"continuous","MSE","IMR","all",0.331716117316147,0.0129223866865068,5
-"continuous","MSE","BMS","all",0.402184124220815,0.0182157784493771,5
-"survival","C-index","IMR","all",0.824932983946267,0.00897299488668703,5
-"survival","C-index","BMS","all",0.796735038101262,0.0109375659766238,5

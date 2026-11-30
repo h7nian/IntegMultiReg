@@ -111,6 +111,7 @@ jobs:
         run: |
           r_home="$(R RHOME)"
           R_HOME="${r_home}" \
+            LD_LIBRARY_PATH="${r_home}/lib:${LD_LIBRARY_PATH:-}" \
             LD_PRELOAD="${SANITIZER_RUNTIME}" \
             R_LIBS="${RUNNER_TEMP}/sanitizer-library" \
             "${r_home}/bin/exec/R" --vanilla --no-save --no-echo \
@@ -123,6 +124,7 @@ jobs:
           r_home="$(R RHOME)"
           set +e
           R_HOME="${r_home}" \
+            LD_LIBRARY_PATH="${r_home}/lib:${LD_LIBRARY_PATH:-}" \
             LD_PRELOAD="${SANITIZER_RUNTIME}" \
             R_LIBS="${RUNNER_TEMP}/sanitizer-library" \
             "${r_home}/bin/exec/R" --vanilla --no-save --no-echo \

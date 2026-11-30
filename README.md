@@ -27,17 +27,17 @@ installed first:
 * Debian/Ubuntu: `sudo apt-get install libgsl-dev`
 * Windows: GSL is provided by Rtools.
 
-This checkout provides version 0.1.5. Install its matching source archive:
-
-```r
-install.packages("replication/IntegMultiReg_0.1.5.tar.gz",
-                 repos = NULL, type = "source")
-```
-
-Released versions are also available from CRAN:
+Install the released version from CRAN:
 
 ```r
 install.packages("IntegMultiReg")
+```
+
+The development version in this repository is 0.1.5:
+
+```r
+install.packages("remotes")
+remotes::install_github("h7nian/IntegMultiReg")
 ```
 
 Read the [getting-started tutorial](https://h7nian.github.io/IntegMultiReg/articles/IntegMultiReg.html)
@@ -170,19 +170,3 @@ The time-scale posterior mean need not exist under the variance mixture; it is
 not estimated by averaging exponentiated draws. With `type = "mean"` the interval
 summarizes conditional mean time, whereas `type = "response"` includes future
 outcome variability. The censoring process for future observations is not modeled.
-
-## Reproduce the software examples
-
-The [replication directory](https://github.com/h7nian/IntegMultiReg/tree/main/replication) contains the source archive,
-ordinary R scripts and the intermediate results for the manuscript tables.
-From that directory run:
-
-```sh
-Rscript IntegMultiReg-replication.R
-Rscript IntegMultiReg-tables.R
-```
-
-The first script contains every displayed article command in order and exports
-the figures at its end. The second checks Tables 9 and 10 from the included
-results; set `refit <- TRUE` in that script to repeat all model fitting and
-cross-validation. See its README for dependencies, seeds and computing times.
