@@ -12,12 +12,17 @@ permissions:
 
 jobs:
   valgrind:
-    name: R-devel / Linux / valgrind
+    name: R-devel / Linux / valgrind (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [cv, other]
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      IMR_VALGRIND_GROUP: ${{ matrix.group }}
 
     steps:
       - uses: actions/checkout@v6
@@ -49,28 +54,29 @@ jobs:
         run: |
           tests_dir="${RUNNER_TEMP}/valgrind-library/IntegMultiReg/tests"
           cd "${tests_dir}"
+          log="${RUNNER_TEMP}/valgrind-${IMR_VALGRIND_GROUP}-tests.log"
+          (
+            while sleep 60; do
+              if [[ -s "${RUNNER_TEMP}/valgrind-r.pid" ]]; then
+                read -r r_pid < "${RUNNER_TEMP}/valgrind-r.pid"
+                date -u '+Valgrind heartbeat %Y-%m-%d %H:%M:%S UTC'
+                ps -p "${r_pid}" -o pid,etime,time,%cpu,rss,args || true
+              fi
+            done
+          ) &
+          heartbeat=$!
+          trap 'kill "${heartbeat}" 2>/dev/null || true' EXIT
           set +e
           R_LIBS="${RUNNER_TEMP}/valgrind-library" \
             R -d "valgrind --tool=memcheck --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite --track-origins=yes --error-exitcode=1" \
-              --vanilla <<'RS' 2>&1 | tee "${RUNNER_TEMP}/valgrind-tests.log"
-          library(testthat)
-          library(IntegMultiReg)
-          result <- test_check("IntegMultiReg", reporter = "summary",
-                               stop_on_failure = TRUE, stop_on_warning = TRUE)
-          detail <- as.data.frame(result)
-          counts <- colSums(detail[c("failed", "warning", "skipped", "passed")])
-          print(counts)
-          write.csv(detail[, setdiff(names(detail), "result")],
-                    file.path(Sys.getenv("RUNNER_TEMP"), "valgrind-test-timings.csv"),
-                    row.names = FALSE)
-          stopifnot(counts[["failed"]] == 0L, counts[["warning"]] == 0L,
-                    counts[["skipped"]] == 0L)
-          RS
+              --vanilla --no-echo \
+              -f "${GITHUB_WORKSPACE}/.github/scripts/valgrind-tests.R" \
+              2>&1 | tee "${log}"
           status=${PIPESTATUS[0]}
           set -e
           if [[ ${status} -ne 0 ]]; then
             grep -E 'Invalid |uninitialised|definitely lost|ERROR SUMMARY' \
-              "${RUNNER_TEMP}/valgrind-tests.log" | tail -n 40 | \
+              "${log}" | tail -n 40 | \
               while IFS= read -r line; do
                 echo "::error title=Valgrind failure::${line}"
               done
@@ -81,8 +87,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: valgrind-test-log
+          name: valgrind-test-log-${{ matrix.group }}
           path: |
-            ${{ runner.temp }}/valgrind-tests.log
-            ${{ runner.temp }}/valgrind-test-timings.csv
+            ${{ runner.temp }}/valgrind-${{ matrix.group }}-tests.log
+            ${{ runner.temp }}/valgrind-${{ matrix.group }}-test-timings.csv
+            ${{ runner.temp }}/valgrind-${{ matrix.group }}-test-counts.csv
+            ${{ runner.temp }}/valgrind-${{ matrix.group }}-test-files.csv
           if-no-files-found: error
