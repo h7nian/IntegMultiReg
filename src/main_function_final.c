@@ -428,6 +428,14 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
             }
         } // end of loop with m
 
+        sample_gamma_blocks(n_platforms,G,model_platforms_c,n_model_platforms_c,
+            platform_models_c,n_platform_models_c,sample_size_ptr,ylatent,newCC,X1,
+            gamma,log_likelihood,nu,theta,r,h,h1,h0,hg,K,alpha,psi);
+
+        sample_gamma_cross_platform(n_subgroups,G,model_platforms_c,n_model_platforms_c,
+            platform_models_c,n_platform_models_c,sample_size_ptr,ylatent,newCC,X1,
+            gamma,log_likelihood,nu,theta,r,h,h1,h0,hg,K,alpha,psi);
+
         if (strcmp(sampler_method, "BMS") != 0)
         {
             for (int l = 0; l < n_platforms; l++)

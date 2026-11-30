@@ -30,8 +30,6 @@ double sample_left_truncated_normal_gsl(
     double mean, double sd, double lower, const gsl_rng *rng);
 
 /* Accuracy metrics and small vector summaries. */
-double auc(int n, double *prediction, _Bool *class_label);
-double mean_squared_error(int n, double *prediction, double *observed);
 double norm(int n, double *x);
 double max(int n, double *x);
 double min(int n, double *x);

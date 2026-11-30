@@ -140,6 +140,9 @@ An object of class `"imr"`: a list with components
   parameters (absent when `method = "BMS"`).}
 \item{list_hyperpara, data1, data2}{Hyper-parameters and pre-processed data
   retained for prediction and cross-validation.}
+\item{fit_settings, input_data}{Original user controls and raw validated
+  input tables used for training-fold refitting. Formula fits also retain
+  the original formula data and training transformation metadata.}
 \item{call, type_outcome, n_platform, platform_names, feature_names,
   covariate_names, model_bitstrings, sample_size, model_platforms,
   platform_models, sample_mcmc, nu, method}{Run metadata used by the print,
@@ -164,6 +167,13 @@ one controls: the *data* (`platform_data_list`, `outcome`, `cov`), the
 the *computation* (`sample_mcmc`, `seed`) and the *output* (`verbose`).
 }
 \details{
+Selection updates combine local flips/swaps with subgroup blocks and
+model-size-preserving feature exchanges. Censored latent responses use a
+truncated Student-t proposal with a Metropolis-Hastings correction against
+the original non-local score. These updates change finite-chain trajectories,
+not the likelihood or prior specification. Inspect multichain diagnostics
+before interpreting marginal inclusion probabilities.
+
 All feature and covariate data are standardized internally (mean 0, standard
 deviation 1); the centring and scaling factors are stored in the returned
 object so that [predict.imr()] can apply the same transformation to new

@@ -76,6 +76,13 @@
 #'   `imr_data` method to the default method. Unused arguments are rejected.
 #'
 #' @details
+#' Selection updates combine local flips/swaps with subgroup blocks and
+#' model-size-preserving feature exchanges. Censored latent responses use a
+#' truncated Student-t proposal with a Metropolis-Hastings correction against
+#' the original non-local score. These updates change finite-chain trajectories,
+#' not the likelihood or prior specification. Inspect multichain diagnostics
+#' before interpreting marginal inclusion probabilities.
+#'
 #' All feature and covariate data are standardized internally (mean 0, standard
 #' deviation 1); the centring and scaling factors are stored in the returned
 #' object so that [predict.imr()] can apply the same transformation to new
@@ -98,6 +105,9 @@
 #'   parameters (absent when `method = "BMS"`).}
 #' \item{list_hyperpara, data1, data2}{Hyper-parameters and pre-processed data
 #'   retained for prediction and cross-validation.}
+#' \item{fit_settings, input_data}{Original user controls and raw validated
+#'   input tables used for training-fold refitting. Formula fits also retain
+#'   the original formula data and training transformation metadata.}
 #' \item{call, type_outcome, n_platform, platform_names, feature_names,
 #'   covariate_names, model_bitstrings, sample_size, model_platforms,
 #'   platform_models, sample_mcmc, nu, method}{Run metadata used by the print,
@@ -476,6 +486,12 @@ imr.default <- function(platform_data_list,
   results$ssize <- ssize
   results$sample_mcmc <- c(total = n_sample, burnin = n_burnin)
   results$input_data <- validated
+  results$package_version <- as.character(getNamespaceVersion("IntegMultiReg"))
+  results$sampler_kernel <- "blocked-selection-and-conditional-censoring"
+  results$fit_settings <- list(type_outcome = type_outcome, method = method,
+    ssize = ssize, nu = nu, hh = hh, h0 = h0, sig_alpha_psi = sig_alpha_psi,
+    thet_alph_bet = thet_alph_bet, sample_mcmc = sample_mcmc,
+    survival_scale = survival_scale)
 
   class(results) <- "imr"
   return(results)
@@ -563,6 +579,7 @@ imr.formula <- function(platform_data_list, data, platforms, id = "id",
   )
   fit <- imr.imr_data(dat, ...)
   fit$call <- match.call()
+  fit$formula_data <- data
   fit$formula <- formula
   fit$terms <- terms_object
   fit$contrasts <- contrasts

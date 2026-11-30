@@ -67,3 +67,35 @@ test_that("dot expansion excludes identifiers and custom IDs work for prediction
   expect_equal(sum(vapply(out, nrow, integer(1L))), nrow(clinical))
   expect_true(all(is.finite(unlist(lapply(out, `[[`, "predict")))))
 })
+
+
+test_that("CV reconstructs polynomial bases from training rows only", {
+  fit <- formula_fixture(y ~ poly(age, 2) + sex)
+  a <- cv_imr(fit, k = 3, rounds = 1, seed = 802)
+  folds <- attr(a, "folds")
+  held <- folds$id[folds$fold == 1L]
+  changed <- fit
+  changed$formula_data$y[changed$formula_data$id %in% held] <- 1e8
+  b <- cv_imr(changed, k = 3, rounds = 1, seed = 802, folds = folds)
+  expect_identical(a$predictions$prediction[a$predictions$fold == 1L],
+    b$predictions$prediction[b$predictions$fold == 1L])
+  z <- attr(a, "training_audit")[[1]]
+  clinical <- droplevels(fit$formula_data[fit$formula_data$id %in% z$train_ids, ])
+  tr <- lapply(simIMR$platforms, function(x) x[x$id %in% z$train_ids, ])
+  independent <- imr(y ~ poly(age, 2) + sex, data = clinical, platforms = tr,
+    type_outcome = "continuous", sample_mcmc = c(30, 10), ssize = 30, seed = z$seed)
+  test <- lapply(simIMR$platforms, function(x) x[x$id %in% held, ])
+  pr <- do.call(rbind, predict(independent, test,
+    covariates = fit$formula_data[fit$formula_data$id %in% held, ]))
+  own <- a$predictions[a$predictions$fold == 1L, ]
+  expect_equal(own$prediction, pr$predict[match(own$id, pr$id)])
+})
+
+
+test_that("formula CV preserves custom identifier names during refitting", {
+  fit <- formula_fixture(y ~ age + sex, id = "subject")
+  cv <- cv_imr(fit, k = 3, rounds = 1, seed = 55)
+  expect_equal(nrow(cv$predictions), nrow(fit$input_data$availability))
+  expect_true(all(is.finite(cv$predictions$prediction)))
+  expect_true(all(cv$n_unpredicted == 0))
+})

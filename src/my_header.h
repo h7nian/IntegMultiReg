@@ -13,11 +13,35 @@
 /*
  * Internal C naming convention:
  *   - exported R registration strings keep their historical names
- *     ("mainFunction", "mainFunctionPrediction", ...);
+ *     ("mainFunction", "mainFunctionPredictionTest", ...);
  *   - C identifiers use snake_case;
  *   - variable-selection indicators are called gamma/gam in comments and
  *     code because they match the notation in the model.
  */
+
+void gamma_block_log_weights(int n, const double *log_bf, const double *field,
+    const double *theta, double *log_weights);
+double selection_model_log_likelihood(int model, int *n_features,
+    int **model_platforms, int *n_model_platforms, int **platform_models,
+    int *n_platform_models, int *sample_size, double **response,
+    double ***covariates, double ****features, _Bool ***gamma,
+    double *slab_scale, double covariate_scale, double intercept_scale,
+    double first_platform_scale, int n_covariates, double alpha, double psi);
+void sample_gamma_blocks(int n_platforms, int *n_features,
+    int **model_platforms, int *n_model_platforms, int **platform_models,
+    int *n_platform_models, int *sample_size, double **response,
+    double ***covariates, double ****features, _Bool ***gamma,
+    double *log_likelihood, double *nu, double ***theta, gsl_rng *rng,
+    double *slab_scale, double covariate_scale, double intercept_scale,
+    double first_platform_scale, int n_covariates, double alpha, double psi);
+
+void sample_gamma_cross_platform(int n_subgroups,int *n_features,
+    int **model_platforms,int *n_model_platforms,int **platform_models,
+    int *n_platform_models,int *sample_size,double **response,
+    double ***covariates,double ****features,_Bool ***gamma,
+    double *log_likelihood,double *nu,double ***theta,gsl_rng *rng,
+    double *slab_scale,double covariate_scale,double intercept_scale,
+    double first_platform_scale,int n_covariates,double alpha,double psi);
 
 /* Sampler state updates. */
 void initialize_sampler_state(
@@ -116,23 +140,7 @@ double *predict_bma(
     int *selected_platforms, int *n_platform_models, int **platform_models,
     int *n_features, double **covariates, double ***features,
     _Bool ****gamma_sample, double ***beta, double *posterior_weight,
-    int max_models, int *model_index, int *high_model_index, int n_samples);
-
-double *predict_cv_fold(
-    int outcome_type, int subgroup, int n_covariates, int n_selected_platforms,
-    int *selected_platforms, int *n_platform_models, int **platform_models,
-    int *n_features, int model_sample_size, int test_sample_size,
-    int *test_index, int *train_index, double *latent_y, double **covariates,
-    double ***features, _Bool ****gamma_sample, double alpha, double psi,
-    int max_models, int *model_index, int *high_model_index, int n_samples);
-
-double concordance_index(
-    int n, double *prediction, double *observed_time, _Bool *event);
-
-void make_cv_partition(
-    int fold, int n_folds, int sample_size, int *test_size,
-    int *censored_index, int n_censored, int *uncensored_index,
-    int *test_index, int *train_index);
+    int max_models, int *model_index, int *high_model_index, int n_samples, int outcome_type);
 
 /* Small numerical utilities shared by sampler and prediction code. */
 void find_indices_not_equal(int n, _Bool *values, int excluded_value,
@@ -148,5 +156,9 @@ double cholesky_quadratic_form(
     int n, double matrix[n * n], double vector[n], double *logdet);
 
 void sort_descending_index(int n, double *values, int *index);
+
+double gamma_mrf_log_ratio(int n_features, int current_model, int n_models,
+    _Bool *proposal, _Bool **gamma, double **theta, double nu);
+double gamma_log_hastings(int n_features, int old_count, int new_count);
 
 #endif

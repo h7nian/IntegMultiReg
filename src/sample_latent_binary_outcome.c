@@ -61,7 +61,7 @@ void sample_binary_latent_response(int model, int n_platforms, int *selected_pla
         total_selected_features += n_selected_features[p];
     }
     int k_val = 1 + n_covariates + total_selected_features;
-    int max_iter = 25;
+    int max_iter = 40;
     double tolerance = pow(10, -3);
     int moment_order = 1;
     double *precision = build_posterior_precision(k_val, n_covariates, n_selected_features[0], n_subjects, slab_scale, covariate_scale, intercept_scale, first_platform_scale, design);

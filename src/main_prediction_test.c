@@ -17,8 +17,8 @@
 /*
  * External test-set prediction entry point called from R.
  *
- * This mirrors main_function_prediction() up to posterior-model inference, then
- * applies Bayesian model averaging to the supplied test covariates/features.
+ * Infer models using training responses only, then apply Bayesian model
+ * averaging to the supplied test covariates/features.
  */
 SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, 
                                 SEXP alpha0_R, SEXP beta0_R,
@@ -29,7 +29,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
                                 SEXP sample_size, SEXP nbr_features, SEXP nbr_cov,
                                 SEXP X1_filtered, SEXP newCC_list,
                                 SEXP sample, SEXP X1test, SEXP C_test, 
-                                SEXP samplesize_test_R, SEXP max_models_R)
+                                SEXP samplesize_test_R, SEXP max_models_R, SEXP type_outcome_R)
 {
     int protect_count = 0;
     PROTECT(h0_R);
@@ -79,6 +79,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
     int *sample_size_ptr = INTEGER(sample_size);
     int *samplesize_test = INTEGER(samplesize_test_R);
     int K = asInteger(nbr_cov);
+    int type_out = asInteger(type_outcome_R);
     double *nu = REAL(nu_R);
     int n_platforms = asInteger(n_platforms_R);
     int max_models_requested = asInteger(max_models_R);
@@ -160,7 +161,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
             tmp = predict_bma(m, K, n_model_platforms_c[m], samplesize_test[m],
                            model_platforms_c[m], n_platform_models_c, platform_models_c, G,
                            CCtest[m], XXtest[m], gamma_sample, beta, post, max_models,
-                           model_index, high_model_index, sample_c);
+                           model_index, high_model_index, sample_c, type_out);
         }
         else if (samplesize_test[m] == 0)
         {

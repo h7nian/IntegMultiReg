@@ -24,12 +24,15 @@ predict_imr(object, newdata, ...)
 an [imr_data()] object created for prediction. When an `imr_data` object is
 supplied, its covariates are used automatically.
 Each data frame must include `id` as the first column, followed by finite
-numeric feature columns matching the corresponding training platform.}
+numeric feature columns matching the corresponding training platform.
+When \code{platform_names} is \code{NULL}, named lists are matched to the fitted
+platform names; every name must be non-empty, known and unique. Partially
+named lists are rejected. Unnamed lists follow the training platform order.}
 
 \item{platform_names}{A character vector giving, for each element of
 `newdata`, the index (`"1"`, `"2"`, ...) of the corresponding training
-platform.  Defaults to `NULL`, meaning the elements of `newdata` are taken
-to be in the same order as the platforms supplied to [imr()].}
+platform. Defaults to \code{NULL}, which matches a named list by name and an
+unnamed list by position. Explicit indices take precedence over list names.}
 
 \item{covariates}{An optional data frame of clinical covariates for the test
 subjects, including `id` as the first column.  Required when the model was
@@ -64,7 +67,7 @@ factors before Bayesian model averaging.
 Predictions are only produced for subjects observed on at least one platform
 (and, when `covariates` is supplied, with covariate data).  For `"binary"`
 outcomes the returned `predict` column is a probability obtained through the
-probit link (`pnorm`); for `"continuous"` and `"right.censored"` outcomes it
+probit link (`pnorm`) within each model before averaging; for `"continuous"` and `"right.censored"` outcomes it
 is the predicted working response. For default log-time survival fits it is
 on the log-time scale; exponentiating gives a transformed point prediction,
 not a posterior mean survival time. Old and identity-scale fits retain their

@@ -500,53 +500,6 @@ void sort_descending_index(int n, double *x, int *idx)
 }
 
 
-double auc(int n, double *esti, _Bool * class)
-{
-    double fpr[n + 2], tpr[n + 2];
-    double auc1 = 0;
-    int P = 0; // P=positive instances
-    int i, j;
-    double esti1[n];
-    for (i = 0; i < n; i++)
-    {
-        esti1[i] = esti[i];
-        if (class[i] == 1)
-            P += 1;
-    }
-    int idx[n];
-    sort_descending_index(n, esti1, idx);
-
-    fpr[n + 1] = 1;
-    tpr[n + 1] = 1;
-    fpr[0] = 0;
-    tpr[0] = 0;
-    for (i = n; i >= 1; --i)
-    {
-        double af = 0;
-        double at = 0;
-        for (j = 0; j < n; j++)
-        {
-            if (esti[j] > esti1[i - 1])
-            {
-                if (class[j] == 0)
-                {
-                    af += 1;
-                }
-                else
-                {
-                    at += 1;
-                }
-            }
-        }
-        tpr[i] = at / P;
-        fpr[i] = af / (n - P);
-        auc1 += (fpr[i + 1] - fpr[i]) * (tpr[i + 1] + tpr[i]);
-    }
-    auc1 += (fpr[1] - fpr[0]) * (tpr[1] + tpr[0]);
-    auc1 = 0.5 * (auc1);
-    return auc1;
-}
-
 double sample_left_truncated_normal_gsl(double mu, double sd, double lower, const gsl_rng *r)
 {
     // This functon generates a univariate truncate normal distribution at lower. It uses an accept and reject algorithm
@@ -729,14 +682,7 @@ double mean(int n, double *x)
         me += x[i];
     return me / n;
 }
-double mean_squared_error(int n, double *x, double*y)
-{
-    int i;
-    double mse = 0;
-    for (i = 0; i < n; i++)
-        mse += (x[i] - y[i]) * (x[i] - y[i]);
-    return mse / n;
-}
+
 
 
 double var(int n, double *x)

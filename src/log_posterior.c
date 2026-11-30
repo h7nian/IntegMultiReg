@@ -59,7 +59,7 @@ double log_posterior(double *loglik, _Bool ***gamma, double *nu, double ***theta
                 sumTX += theta[l][m][m1] * betaTh[l][m][m1];
             }
         }
-        logPriorTX = (alpha0 - 1) * logPriorTX + sumTX;
+        logPriorTX = (alpha0 - 1) * logPriorTX - sumTX;
         logPriorT += logPriorTX;
     }
     return logPost + logPostGam + logPriorT;

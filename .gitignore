@@ -34,3 +34,9 @@ vignettes/*.html
 vignettes/*.R
 vignettes/articles/*.html
 vignettes/articles/*.R
+
+# Files produced by the standalone replication scripts
+replication/figures/
+replication/Rplots.pdf
+replication/results/refitted/
+replication/data/

@@ -81,8 +81,10 @@ if package.is_dir():
         if not (root / "reference" / (rd.stem + ".html")).is_file():
             errors.append("Unpublished help topic: " + rd.stem)
 home = (root / "index.html").read_text(encoding="utf-8")
-if not re.search(r"\b0\.1\.3\b", home):
-    errors.append("The homepage does not identify version 0.1.3.")
+description = Path("DESCRIPTION").read_text(encoding="utf-8")
+version = re.search(r"^Version:\s*(\S+)", description, re.M).group(1)
+if not re.search(r"\b" + re.escape(version) + r"\b", home):
+    errors.append("The homepage does not identify version " + version + ".")
 result = {
     "pages": len(pages),
     "content_pages": sum(not page.redirect for page in pages.values()),

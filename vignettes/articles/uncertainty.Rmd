@@ -22,7 +22,7 @@ distinct selection models were retained.
 ```{r fit}
 x <- data.frame(id = 1:40, marker = seq(-1, 1, length.out = 40))
 y <- data.frame(id = x$id, response = 1 + x$marker + sin(x$id) / 3)
-fit <- imr(list(assay = x), y, type_outcome = "continuous", h0 = 1,
+fit <- imr(list(assay = x), y, type_outcome = "continuous", hh = 1,
            sample_mcmc = c(500, 250), seed = 1)
 post <- posterior_draws(fit, draws = 1000, burnin = 1000,
                         conditional_draws = 1000, chains = 2, seed = 2)
@@ -66,4 +66,4 @@ working log-time point predictions. Future censoring times are not generated.
 The conditional calculation inherits empirical selection weights from the
 Laplace-based first stage. Good conditional diagnostics do not make these
 weights exact. Complete conditional-chain trajectories and latent-response
-draws are not retained in the public 0.1.3 result.
+draws are not retained in the returned posterior object.

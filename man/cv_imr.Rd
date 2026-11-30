@@ -2,69 +2,69 @@
 % Please edit documentation in R/cv.R
 \name{cv_imr}
 \alias{cv_imr}
-\title{Cross-Validated Predictive Accuracy of an IMR Fit}
+\title{Cross-Validated Predictive Accuracy by Training-Fold Refitting}
 \usage{
 cv_imr(
   object,
   k = 5,
   rounds = 2,
-  method = NULL,
   max_models = 100,
-  verbose = FALSE
+  seed = NULL,
+  verbose = FALSE,
+  folds = NULL
 )
 }
 \arguments{
-\item{object}{A fitted object of class `"imr"` returned by [imr()].}
+\item{object}{An `imr` fit created by the current version. Old objects without
+`fit_settings` must be refitted.}
 
-\item{k}{Integer number of cross-validation folds per round (default `5`).
-Must be at least `2`, and each availability subgroup must contain at least
-`k` subjects.}
+\item{k}{Number of folds, at least two (default `5`).}
 
-\item{rounds}{Integer number of independent cross-validation rounds to
-average over (default `2`).  Must be positive.}
+\item{rounds}{Number of repetitions (default `2`).}
 
-\item{method}{Optional compatibility argument.  If supplied, it must match
-the method stored in `object`; `cv_imr()` cannot turn an IMR fit into a BMS
-fit or vice versa.}
+\item{max_models}{Maximum training-fit models used by prediction (default `100`).}
 
-\item{max_models}{Integer maximum number of selection models used for
-Bayesian model averaging (default `100`).  Must be positive.}
+\item{seed}{Optional integer seed for fold assignment and fold-fit seeds.
+With an explicit seed, the caller's RNG state is restored. With `NULL`,
+one seed is consumed from the caller's RNG, then its state is restored
+after that draw, so `set.seed()` remains reproducible.}
 
-\item{verbose}{Logical; if `TRUE`, print the C routine's cross-validation
-diagnostics.  Defaults to `FALSE`.}
+\item{verbose}{Print fold-fitting progress (default `FALSE`).}
+
+\item{folds}{Optional data frame with `id`, `round`, and `fold` columns.
+Each evaluated ID must appear exactly once per round. Supplying folds
+permits paired comparisons and outcome-isolation checks.}
 }
 \value{
-A list with two numeric matrices, each of dimension
-  `rounds` x `(n_subgroups + 1)`, whose last column corresponds to all
-  subjects pooled and whose remaining columns are named by the availability
-  subgroup bitstrings:
-  \item{total_cindex}{Accuracy computed on the pooled cross-validated
-    predictions within each availability subgroup (and overall).}
-  \item{subset_cindex}{Accuracy computed fold-by-fold within each
-    availability subgroup.}
-  The accuracy metric (`"C-index"`, `"AUC"` or `"MSE"`) is recorded in the
-  `"metric"` attribute of the returned list.
+A list containing `total_cindex` and `subset_cindex` matrices, each
+  `rounds` by `(fitted subgroups + 1)`. The former scores pooled out-of-fold
+  predictions per round; the latter averages fold-level scores without
+  discarding undefined values. `predictions` records every evaluated subject,
+  prediction, response, round and fold. `n_unpredicted` is a matrix of missing
+  prediction counts with the same shape. Attributes record the metric,
+  actual folds, fold seeds and training/test audit metadata.
 }
 \description{
-`cv_imr()` evaluates predictive accuracy of a model fitted with [imr()] using
-repeated \eqn{K}-fold splits and Bayesian model averaging over the fitted
-MCMC samples.  The sampler is not re-run inside each training fold; fit a
-separate object with `method = "BMS"` if a no-borrowing comparison is needed.
-The accuracy measure depends on the outcome type: the concordance index
-(C-index) for right-censored outcomes, the area under the ROC curve (AUC) for
-binary outcomes, and the mean squared error (MSE) for continuous outcomes.
+Each fold reruns preprocessing, variable selection, latent-response
+augmentation and MCMC using training subjects only, then calls [predict.imr()].
+All hyperparameters and MCMC budgets are copied from the original user inputs.
+This replaces the post-fit evaluator in versions <= 0.1.3; no legacy mode is
+provided. Previously reported CV scores must be recomputed.
 }
-\examples{
-\donttest{
-data("simIMR", package = "IntegMultiReg")
-fit <- imr(
-  platform_data_list = simIMR$platforms, outcome = simIMR$outcome,
-  cov = simIMR$covariates, type_outcome = "binary",
-  nu = c(-4, -3, -4), sample_mcmc = c(200, 100), ssize = 5, seed = 1
-)
-cv <- cv_imr(fit, k = 5, rounds = 2)
-cv$total_cindex
-}
+\details{
+Splits are balanced within availability subgroups and stratified by event
+status for survival or class for binary outcomes. Rare classes can still be
+absent from a test fold; undefined AUC/C-index values are `NA`, with a warning.
+Each training fit applies its own `ssize` filter. Unmodelled test subjects
+remain in `predictions` with missing predictions and are counted explicitly.
+All raw input subjects are evaluated; the `all` column also counts subgroups
+absent from the full fit. Report coverage alongside accuracy: pooled metrics
+use predicted subjects only.
+Formula transformations are reconstructed from the original training rows;
+test data use the training factor levels and transformation bases. Unseen
+factor levels fail explicitly. Any tuning or screening performed before the
+supplied inputs is outside this CV and requires a separate nested procedure.
+Runtime requires `k * rounds` MCMC fits. Budgets are not silently shortened.
 }
 \seealso{
 [imr()], [predict.imr()]

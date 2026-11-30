@@ -95,7 +95,7 @@ void initialize_sampler_state(int type_out, double **Y, double ***newCC, double 
       free(ypred);
     }
 
-    int maxiter = 25;
+    int maxiter = 40;
     double stop = pow(10, -3);
     int rr = 1;
     int k = 1 + K + total_selected_features;

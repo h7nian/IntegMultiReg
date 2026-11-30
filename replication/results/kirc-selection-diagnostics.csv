@@ -1,0 +1,2 @@
+"retained","chains","gamma_cells","gamma_constant","gamma_unavailable","gamma_needing_attention","gamma_within_targets","gamma_max_rhat","gamma_min_bulk_ess","gamma_max_mcse","gamma_max_chain_range","gamma_max_half_difference","theta_max_rhat","theta_min_bulk_ess","theta_min_tail_ess","theta_needing_attention"
+16000,4,360,0,0,22,338,1.00786681232758,279.814467429448,0.0274080392199376,0.1126875,0.135875,1.00081328410853,8564.32394216923,12724.697784153,0

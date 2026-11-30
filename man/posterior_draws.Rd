@@ -24,8 +24,8 @@ subgroup selection model and each chain (default `1000`).}
 \item{chains}{Number of conditional chains, at least two (default `2`).}
 
 \item{conditional_draws}{Minimum retained iterations per conditional chain
-used for sampling and split R-hat (default `200`). Increase with `burnin`
-if the reported conditional diagnostics are poor.}
+used for sampling and split R-hat (default `200`). Increase with `burnin` and/or
+`conditional_draws` if the reported conditional diagnostics are poor.}
 
 \item{seed}{Integer seed. The caller's random-number state is restored.}
 }

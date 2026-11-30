@@ -221,14 +221,17 @@ void maximize_nonlocal_beta(
           if (m1 != m)
             precision_beta_without_m += precision[m * k + m1] * beta[m1];
       }
-      double delta = pow(precision_beta_without_m - xty[m], 2) + (8 * r * a * am);
-      double f1 = (-precision_beta_without_m + xty[m] + sqrt(delta)) / (2 * am);
+      double linear = xty[m] - precision_beta_without_m;
+      double root = hypot(linear, sqrt(8 * r * a * am));
+      double f1 = linear >= 0 ? (linear + root) / (2 * am) :
+          (4 * r * a) / (root - linear);
       beta[m] = f1;
       if (positive_beta == 0)
       {
         double f2 = -2 * r * a / (am * f1);
-        double objective_difference = beta_mode[m] * ((f1 - f2) / (f1 * f2)) - log(pow(f1, 2)) + log(pow(f2, 2));
-        if (objective_difference > 0)
+        double objective_difference = linear * (f1 - f2) / (2 * a) +
+            2 * r * (log(fabs(f1)) - log(fabs(f2)));
+        if (objective_difference < 0)
           beta[m] = f2;
       }
     } // end of m

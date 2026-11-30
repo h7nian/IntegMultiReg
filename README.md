@@ -27,7 +27,14 @@ installed first:
 * Debian/Ubuntu: `sudo apt-get install libgsl-dev`
 * Windows: GSL is provided by Rtools.
 
-Install the released package from CRAN:
+This checkout provides version 0.1.5. Install its matching source archive:
+
+```r
+install.packages("replication/IntegMultiReg_0.1.5.tar.gz",
+                 repos = NULL, type = "source")
+```
+
+Released versions are also available from CRAN:
 
 ```r
 install.packages("IntegMultiReg")
@@ -39,7 +46,7 @@ or browse the [function reference](https://h7nian.github.io/IntegMultiReg/refere
 Alternatively, install a local source tarball:
 
 ```r
-install.packages("IntegMultiReg_0.1.3.tar.gz", repos = NULL, type = "source")
+install.packages("IntegMultiReg_0.1.5.tar.gz", repos = NULL, type = "source")
 ```
 
 The CRAN checking tools `checkbashisms` and `qpdf` are not runtime
@@ -71,7 +78,7 @@ coef(fit)                 # per-platform mPIP matrices
 plot(fit, type = "selection")
 plot_top_features(fit)    # ranked biomarker bar chart
 predict(fit, newdata = simIMR$platforms[1:2], covariates = simIMR$covariates)
-cv_imr(fit)               # fold-split predictive assessment using fitted samples
+cv_imr(fit, k = 5, rounds = 1, seed = 47)  # refit each training fold
 ```
 
 The returned `coef(fit)` matrices contain inclusion probabilities.
@@ -80,9 +87,11 @@ coefficients and residual variances. The
 [uncertainty guide](https://h7nian.github.io/IntegMultiReg/articles/uncertainty.html)
 shows coefficient and predictive intervals with an executed example.
 
-`cv_imr()` reuses the full-data fit rather than rerunning selection in each
-fold. Read [Interpreting the output](https://h7nian.github.io/IntegMultiReg/articles/interpretation.html)
-before using its scores or interpreting the released sampler's uncertainty.
+`cv_imr()` reruns preprocessing, variable selection and MCMC within each
+training fold, then predicts held-out subjects. It returns out-of-fold
+predictions and subgroup coverage alongside the accuracy summaries.
+Read [Interpreting the output](https://h7nian.github.io/IntegMultiReg/articles/interpretation.html)
+for the returned quantities and diagnostics.
 
 ## Real-data example
 
@@ -124,7 +133,7 @@ Approach for Multi-Platform Genomic Data: A Kidney Cancer Case Study."
 When using `kircIMR`, please also acknowledge TCGA, the National Cancer
 Institute Genomic Data Commons, and UCSC Xena as the public data sources.
 
-## Coefficient and predictive uncertainty (0.1.3)
+## Coefficient and predictive uncertainty
 
 After fitting, `posterior_draws(fit)` adds conditional pMOM coefficient and
 variance draws to the retained selection models. `summary(draws)` and
@@ -153,7 +162,7 @@ intervals use `type = "mean"`; binary response intervals are discrete.
 Version 0.1.3 logs positive event and censoring times once, matching the original
 Biometrics supplementary code. Supply raw times, including positive times below
 one; refit previous survival models. The optional `survival_scale = "identity"`
-reproduces the historical raw-time implementation. CV partitioning is unchanged.
+reproduces the historical raw-time implementation. The current `cv_imr()` uses training-fold refitting.
 
 For log-time fits, `predict(fit, ...)` returns a log-time point prediction.
 `predict(draws, ...)` returns time-scale intervals and median point summaries.
@@ -161,3 +170,19 @@ The time-scale posterior mean need not exist under the variance mixture; it is
 not estimated by averaging exponentiated draws. With `type = "mean"` the interval
 summarizes conditional mean time, whereas `type = "response"` includes future
 outcome variability. The censoring process for future observations is not modeled.
+
+## Reproduce the software examples
+
+The [replication directory](replication/README.txt) contains the source archive,
+ordinary R scripts and the intermediate results for the manuscript tables.
+From that directory run:
+
+```sh
+Rscript IntegMultiReg-replication.R
+Rscript IntegMultiReg-tables.R
+```
+
+The first script contains every displayed article command in order and exports
+the figures at its end. The second checks Tables 9 and 10 from the included
+results; set `refit <- TRUE` in that script to repeat all model fitting and
+cross-validation. See its README for dependencies, seeds and computing times.

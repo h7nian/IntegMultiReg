@@ -13,10 +13,13 @@
 #'   supplied, its covariates are used automatically.
 #'   Each data frame must include `id` as the first column, followed by finite
 #'   numeric feature columns matching the corresponding training platform.
+#'   When `platform_names` is `NULL`, named lists are matched to the fitted
+#'   platform names; every name must be non-empty, known and unique. Partially
+#'   named lists are rejected. Unnamed lists follow the training platform order.
 #' @param platform_names A character vector giving, for each element of
 #'   `newdata`, the index (`"1"`, `"2"`, ...) of the corresponding training
-#'   platform.  Defaults to `NULL`, meaning the elements of `newdata` are taken
-#'   to be in the same order as the platforms supplied to [imr()].
+#'   platform. Defaults to `NULL`, which matches a named list by name and an
+#'   unnamed list by position. Explicit indices take precedence over list names.
 #' @param covariates An optional data frame of clinical covariates for the test
 #'   subjects, including `id` as the first column.  Required when the model was
 #'   fitted with covariates and ignored with a warning when it was not.
@@ -35,7 +38,7 @@
 #' Predictions are only produced for subjects observed on at least one platform
 #' (and, when `covariates` is supplied, with covariate data).  For `"binary"`
 #' outcomes the returned `predict` column is a probability obtained through the
-#' probit link (`pnorm`); for `"continuous"` and `"right.censored"` outcomes it
+#' probit link (`pnorm`) within each model before averaging; for `"continuous"` and `"right.censored"` outcomes it
 #' is the predicted working response. For default log-time survival fits it is
 #' on the log-time scale; exponentiating gives a transformed point prediction,
 #' not a posterior mean survival time. Old and identity-scale fits retain their
@@ -107,28 +110,13 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     x_test = x_test,
     c_test = cova_test,
     samplesize_test_c = as.integer(samplesize_test),
-    max_models_pred = as.integer(max_models)
+    max_models_pred = as.integer(max_models),
+    type_outcome = as.integer(switch(type_outcome, right.censored = 1, binary = 2, continuous = 3))
   ))
   names(results) <- model_names
-  if (type_outcome == "binary") {
-    res <- mapply(function(x, y) {
-      data.frame(
-        id = x,
-        predict = pnorm(y),
-        row.names = NULL,
-        stringsAsFactors = FALSE
-      )
-    }, sample_ids, results, SIMPLIFY = FALSE)
-  } else {
-    res <- mapply(function(x, y) {
-      data.frame(
-        id = x,
-        predict = y,
-        row.names = NULL,
-        stringsAsFactors = FALSE
-      )
-    }, sample_ids, results, SIMPLIFY = FALSE)
-  }
+  res <- mapply(function(x, y) {
+    data.frame(id = x, predict = y, row.names = NULL, stringsAsFactors = FALSE)
+  }, sample_ids, results, SIMPLIFY = FALSE)
 
   names(res) <- paste("model:", model_names, sep = "")
   return(res)
@@ -211,9 +199,21 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     .imr_abort("`newdata` cannot contain more platforms than the fitted model.")
   }
 
-  ## Default: the new platforms are supplied in the same order as at training.
   if (is.null(platform_names)) {
-    platform_names <- as.character(seq_along(newdata))
+    supplied_names <- names(newdata)
+    if (is.null(supplied_names)) {
+      platform_names <- as.character(seq_along(newdata))
+    } else {
+      matched <- match(supplied_names, object$platform_names)
+      if (anyNA(supplied_names) || any(!nzchar(supplied_names)) ||
+          anyNA(matched) || anyDuplicated(matched)) {
+        .imr_abort(paste0(
+          "Platform names in `newdata` must be non-empty and uniquely match the fitted model: ",
+          paste(object$platform_names, collapse = ", "), "."
+        ))
+      }
+      platform_names <- as.character(matched)
+    }
   } else {
     if (length(platform_names) != length(newdata)) {
       .imr_abort("`platform_names` must have the same length as `newdata`.")
