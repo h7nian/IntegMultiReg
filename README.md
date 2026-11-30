@@ -173,7 +173,7 @@ outcome variability. The censoring process for future observations is not modele
 
 ## Reproduce the software examples
 
-The [replication directory](replication/README.txt) contains the source archive,
+The [replication directory](https://github.com/h7nian/IntegMultiReg/tree/main/replication) contains the source archive,
 ordinary R scripts and the intermediate results for the manuscript tables.
 From that directory run:
 

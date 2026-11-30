@@ -71,10 +71,9 @@ jobs:
             sanitizer_runtime="$(gcc -print-file-name=libubsan.so)"
           elif [[ "${{ matrix.preload_asan }}" == "true" ]]; then
             asan_runtime="$(clang -print-file-name=libclang_rt.asan-x86_64.so)"
-            ubsan_runtime="$(clang -print-file-name=libclang_rt.ubsan_standalone-x86_64.so)"
             test -f "${asan_runtime}"
-            test -f "${ubsan_runtime}"
-            sanitizer_runtime="${asan_runtime}:${ubsan_runtime}"
+            # The ASAN runtime already supplies the UBSAN handlers.
+            sanitizer_runtime="${asan_runtime}"
           else
             sanitizer_runtime="$(clang -print-file-name=libclang_rt.ubsan_standalone-x86_64.so)"
           fi
@@ -82,12 +81,12 @@ jobs:
           echo "SANITIZER_RUNTIME=${sanitizer_runtime}" >> "${GITHUB_ENV}"
 
       - name: Install instrumented package and tests
+        timeout-minutes: 10
         shell: bash
         run: |
           mkdir -p "${RUNNER_TEMP}/sanitizer-library"
-          export LD_PRELOAD="${SANITIZER_RUNTIME}"
           set +e
-          R CMD INSTALL --preclean --install-tests \
+          R CMD INSTALL --preclean --install-tests --no-test-load \
             --library="${RUNNER_TEMP}/sanitizer-library" . \
             2>&1 | tee "${RUNNER_TEMP}/sanitizer-install.log"
           status=${PIPESTATUS[0]}
@@ -106,13 +105,28 @@ jobs:
             exit 1
           fi
 
+      - name: Verify sanitizer runtime and package load
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          r_home="$(R RHOME)"
+          R_HOME="${r_home}" \
+            LD_PRELOAD="${SANITIZER_RUNTIME}" \
+            R_LIBS="${RUNNER_TEMP}/sanitizer-library" \
+            "${r_home}/bin/exec/R" --vanilla --no-save --no-echo \
+              -e 'library(IntegMultiReg); cat("Instrumented package loaded successfully\n")' \
+            2>&1 | tee "${RUNNER_TEMP}/sanitizer-startup.log"
+
       - name: Run complete test suite under ${{ matrix.label }}
         shell: bash
         run: |
-          export LD_PRELOAD="${SANITIZER_RUNTIME}"
+          r_home="$(R RHOME)"
           set +e
-          R_LIBS="${RUNNER_TEMP}/sanitizer-library" \
-            Rscript -e 'library(testthat); library(IntegMultiReg); test_package("IntegMultiReg")' \
+          R_HOME="${r_home}" \
+            LD_PRELOAD="${SANITIZER_RUNTIME}" \
+            R_LIBS="${RUNNER_TEMP}/sanitizer-library" \
+            "${r_home}/bin/exec/R" --vanilla --no-save --no-echo \
+              -e 'library(testthat); library(IntegMultiReg); test_package("IntegMultiReg")' \
             2>&1 | tee "${RUNNER_TEMP}/sanitizer-tests.log"
           status=${PIPESTATUS[0]}
           set -e
@@ -129,3 +143,11 @@ jobs:
           if [[ ${status} -ne 0 || ${sanitizer_status} -ne 0 ]]; then
             exit 1
           fi
+
+      - name: Upload sanitizer logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.compiler }}-${{ matrix.label }}-logs
+          path: ${{ runner.temp }}/sanitizer-*.log
+          if-no-files-found: warn

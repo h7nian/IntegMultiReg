@@ -39,7 +39,19 @@ jobs:
           test "$(uname -m)" = "arm64"
 
       - name: Install system dependencies
-        run: brew install gsl
+        shell: bash
+        run: |
+          brew install gsl gettext
+          gettext_prefix="$(brew --prefix gettext)"
+          test -r "${gettext_prefix}/include/libintl.h"
+
+          # R-devel dependencies may need source builds before sanitizer setup.
+          makevars="${RUNNER_TEMP}/Makevars.sanitizer"
+          {
+            echo "CPPFLAGS += -I${gettext_prefix}/include"
+            echo "LDFLAGS += -L${gettext_prefix}/lib"
+          } > "${makevars}"
+          echo "R_MAKEVARS_USER=${makevars}" >> "${GITHUB_ENV}"
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
@@ -49,13 +61,12 @@ jobs:
       - name: Configure Apple clang with ASAN and UBSAN
         shell: bash
         run: |
-          makevars="${RUNNER_TEMP}/Makevars.sanitizer"
+          makevars="${R_MAKEVARS_USER}"
           {
             echo "CC = clang"
             echo "CFLAGS = -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
-            echo "LDFLAGS = -fsanitize=address,undefined"
-          } > "${makevars}"
-          echo "R_MAKEVARS_USER=${makevars}" >> "${GITHUB_ENV}"
+            echo "LDFLAGS += -fsanitize=address,undefined"
+          } >> "${makevars}"
 
           resource_dir="$(xcrun clang -print-resource-dir)"
           asan_runtime="${resource_dir}/lib/darwin/libclang_rt.asan_osx_dynamic.dylib"
