@@ -19,7 +19,7 @@
 #'     cross-validation.}
 #' }
 #' Standard methods \code{\link{print.imr}}, \code{\link{summary.imr}},
-#' \code{\link{coef.imr}}, \code{\link{plot.imr}} and \code{\link{predict.imr}}
+#' \code{\link{fitted.imr}}, \code{\link{plot.imr}} and \code{\link{predict.imr}}
 #' are provided for the fitted object, together with the stand-alone displays
 #' \code{\link{plot_top_features}} and \code{\link{plot_subgroup_sizes}}.
 #'
@@ -32,7 +32,7 @@
 #'
 #' @keywords internal
 #' @useDynLib IntegMultiReg, .registration = TRUE
-#' @importFrom stats sd pnorm
+#' @importFrom stats sd pnorm coef confint fitted nobs predict vcov
 #' @importFrom graphics abline axis box image par
 #' @importFrom grDevices colorRampPalette
 #' @importFrom utils capture.output

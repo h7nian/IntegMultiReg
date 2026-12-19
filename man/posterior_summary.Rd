@@ -3,22 +3,42 @@
 \name{posterior_summary}
 \alias{posterior_summary}
 \alias{posterior_summary.imr}
+\alias{print.posterior_summary.imr}
+\alias{as.data.frame.posterior_summary.imr}
 \title{Posterior Uncertainty Summary for an IMR Fit}
 \usage{
 posterior_summary(object, ...)
 
 \method{posterior_summary}{imr}(object, level = 0.95, ...)
+
+\method{print}{posterior_summary.imr}(x, ...)
+
+\method{as.data.frame}{posterior_summary.imr}(
+  x,
+  row.names = NULL,
+  optional = FALSE,
+  ...,
+  type = c("selection", "theta")
+)
 }
 \arguments{
-\item{object}{A fitted `"imr"` object.}
+\item{object}{A fitted \code{"imr"} object.}
 
 \item{...}{Unused; present for future methods.}
 
-\item{level}{Credible interval level between zero and one (default `0.95`).}
+\item{level}{Credible interval level between zero and one (default \code{0.95}).}
+
+\item{x}{A posterior summary.}
+
+\item{row.names, optional}{Reserved data frame arguments.}
+
+\item{type}{Which posterior table to extract.}
 }
 \value{
-An object of class `"posterior_summary.imr"` containing `selection`
-  and `theta` tables.
+An object of class \code{"posterior_summary.imr"} containing \code{selection}
+and \code{theta} tables. Use as.data.frame() to stack the tables by platform.
+Selection quantiles are computed from the empirical distribution of
+binary indicators. The corresponding means estimate inclusion probabilities.
 }
 \description{
 Summarizes retained MCMC draws for variable-selection indicators and MRF

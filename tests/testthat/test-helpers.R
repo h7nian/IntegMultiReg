@@ -22,17 +22,17 @@ test_that("known-mean/sd normalization inverts the training transform", {
 })
 
 test_that("subgroup_data partitions subjects by availability pattern", {
-  d <- IntegMultiReg:::subgroup_data(simIMR$outcome.binary, simIMR$covariates,
-                                     simIMR$platforms)
+  d <- IntegMultiReg:::subgroup_data(simIMR_binary$outcome, simIMR_binary$covariates,
+                                     simIMR_binary$platforms)
   expect_named(d, c("outcome", "covariate", "platform_data"))
   expect_setequal(names(d$platform_data), c("011", "100", "101", "111"))
 })
 
 test_that("subgroup_data aligns outcome, covariate and platform rows by id", {
   set.seed(99)
-  platforms <- lapply(simIMR$platforms, function(x) x[sample(nrow(x)), ])
-  outcome <- simIMR$outcome.binary[sample(nrow(simIMR$outcome.binary)), ]
-  cov <- simIMR$covariates[sample(nrow(simIMR$covariates)), ]
+  platforms <- lapply(simIMR_binary$platforms, function(x) x[sample(nrow(x)), ])
+  outcome <- simIMR_binary$outcome[sample(nrow(simIMR_binary$outcome)), ]
+  cov <- simIMR_binary$covariates[sample(nrow(simIMR_binary$covariates)), ]
 
   d <- IntegMultiReg:::subgroup_data(outcome, cov, platforms)
 

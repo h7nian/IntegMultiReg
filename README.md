@@ -6,16 +6,11 @@
 Chekouo, Stingo, Doecke and Do (2017, *Biometrics*) and extends it from
 time-to-event outcomes to continuous (Gaussian) and binary (probit) outcomes.
 
-Given several molecular platforms measured on overlapping but partially missing
-sets of subjects, IMR partitions subjects into the availability subgroups of a
-Venn diagram, fits one regression per subgroup, and shares information across
-availability subgroups through
-
-* **non-local (product moment) priors** on the regression coefficients, and
-* a **Markov random field (MRF) prior** on the variable-selection indicators,
-
-so that no subject with partially observed platforms is discarded and the same
-biomarkers tend to be selected across availability subgroups.
+IMR groups subjects by the platforms observed for each subject and fits a
+regression for every group that meets the sample size threshold. A Markov
+random field (MRF) prior links selection indicators across groups that
+share a platform. Active biomarker coefficients have non-local product
+moment (pMOM) priors.
 
 ## Installation
 
@@ -27,27 +22,27 @@ installed first:
 * Debian/Ubuntu: `sudo apt-get install libgsl-dev`
 * Windows: GSL is provided by Rtools.
 
-Install the released version from CRAN:
-
-```r
-install.packages("IntegMultiReg")
-```
-
-The development version in this repository is 0.1.5:
+The examples below use version 0.1.5. Install it from GitHub with
 
 ```r
 install.packages("remotes")
 remotes::install_github("h7nian/IntegMultiReg")
 ```
 
-Read the [getting-started tutorial](https://h7nian.github.io/IntegMultiReg/articles/IntegMultiReg.html)
-or browse the [function reference](https://h7nian.github.io/IntegMultiReg/reference/).
+To install the current CRAN release, run
 
-Alternatively, install a local source tarball:
+```r
+install.packages("IntegMultiReg")
+```
+
+For the article examples, install the supplied source package with
 
 ```r
 install.packages("IntegMultiReg_0.1.5.tar.gz", repos = NULL, type = "source")
 ```
+
+See the [getting-started tutorial](https://h7nian.github.io/IntegMultiReg/articles/IntegMultiReg.html)
+and the [function reference](https://h7nian.github.io/IntegMultiReg/reference/).
 
 The CRAN checking tools `checkbashisms` and `qpdf` are not runtime
 dependencies. Package users do not need them. Maintainers running
@@ -57,16 +52,17 @@ dependencies. Package users do not need them. Maintainers running
 
 ## Quick start
 
+The binary and KIRC examples use the article's MRF interaction prior
+(`thet_alph_bet = c(40, 40)`) and shorter chains for illustration.
+
 ```r
 library(IntegMultiReg)
-data("simIMR")
+data("simIMR_binary", "simIMR_continuous", "simIMR_survival")
 
 fit <- imr(
-  platform_data_list = simIMR$platforms,
-  outcome            = simIMR$outcome.binary,
-  cov                = simIMR$covariates,
-  type_outcome       = "binary",
+  simIMR_binary,
   nu                 = c(-4, -3, -4),
+  thet_alph_bet      = c(40, 40),
   sample_mcmc        = c(2000, 1000),
   ssize              = 30,
   seed               = 1
@@ -74,24 +70,18 @@ fit <- imr(
 
 fit                       # short summary
 summary(fit)              # selected biomarkers per platform
-coef(fit)                 # per-platform mPIP matrices
+inclusion_probabilities(fit)  # per-platform mPIP matrices
 plot(fit, type = "selection")
 plot_top_features(fit)    # ranked biomarker bar chart
-predict(fit, newdata = simIMR$platforms[1:2], covariates = simIMR$covariates)
-cv_imr(fit, k = 5, rounds = 1, seed = 47)  # refit each training fold
+head(as.data.frame(fitted(fit)))
+summary(predict(fit, newdata = simIMR_binary))
+summary(cv_imr(fit))      # refit on each training fold
 ```
 
-The returned `coef(fit)` matrices contain inclusion probabilities.
-`posterior_draws(fit)` starts a separate conditional calculation for regression
-coefficients and residual variances. The
-[uncertainty guide](https://h7nian.github.io/IntegMultiReg/articles/uncertainty.html)
-shows coefficient and predictive intervals with an executed example.
-
-`cv_imr()` reruns preprocessing, variable selection and MCMC within each
-training fold, then predicts held-out subjects. It returns out-of-fold
-predictions and subgroup coverage alongside the accuracy summaries.
-Read [Interpreting the output](https://h7nian.github.io/IntegMultiReg/articles/interpretation.html)
-for the returned quantities and diagnostics.
+For details on feature selection and cross-validation, see
+[Interpreting the output](https://h7nian.github.io/IntegMultiReg/articles/interpretation.html).
+The [uncertainty guide](https://h7nian.github.io/IntegMultiReg/articles/uncertainty.html)
+illustrates coefficient and predictive intervals.
 
 ## Real-data example
 
@@ -107,15 +97,12 @@ participant re-identification or linkage to external resources.
 
 ```r
 data("kircIMR")
-sapply(kircIMR$platforms, dim)
-kircIMR$model_subgroup_sizes
+summary(kircIMR)
 
 kirc_fit <- imr(
-  kircIMR$platforms,
-  kircIMR$outcome.survival,
-  cov = kircIMR$covariates,
-  type_outcome = "right.censored",
+  kircIMR,
   nu = c(-4, -3, -4),
+  thet_alph_bet = c(40, 40),
   sample_mcmc = c(4000, 1000),
   ssize = 30,
   seed = 1
@@ -140,31 +127,39 @@ variance draws to the retained selection models. `summary(draws)` and
 `confint(draws)` report coefficient intervals including point mass at zero for
 inactive molecular features. Clinical covariates remain always included.
 
+Conditional chains run for each distinct subgroup model. The article
+illustrates the calculation with a single marker and a continuous outcome.
+Here `hh = 1` gives the marker coefficient a wider pMOM prior.
+
 ```r
-# Use an adequately explored fit and inspect both stages of diagnostics.
-draws <- posterior_draws(fit, seed = 2)
-draws$diagnostics
-confint(draws)
-predict(draws, simIMR$platforms, covariates = simIMR$covariates,
-        type = "mean")       # uncertainty in the conditional response mean
-predict(draws, simIMR$platforms, covariates = simIMR$covariates,
-        type = "response")   # uncertainty in a future outcome
+interval_x <- data.frame(id = 1:40, marker = seq(-1, 1, length.out = 40))
+interval_y <- data.frame(id = interval_x$id,
+                         y = 1 + interval_x$marker + sin(interval_x$id) / 3)
+interval_data <- imr_data(list(assay = interval_x), interval_y,
+                          type_outcome = "continuous")
+interval_fit <- imr(interval_data, hh = 1, sample_mcmc = c(500, 250), seed = 1)
+draws <- posterior_draws(interval_fit, draws = 1000, burnin = 1000,
+                         chains = 2, conditional_draws = 1000, seed = 2)
+posterior_diagnostics(draws)
+coef(draws, subgroup = "1")
+confint(draws, subgroup = "1")
+vcov(draws, subgroup = "1")
+interval_new <- imr_data(list(assay = data.frame(id = 41, marker = 0)))
+predict(draws, interval_new, type = "mean")
+predict(draws, interval_new, type = "response")
 ```
 
-These are approximate model-averaged intervals: selection weights retain the
-original Laplace approximation. Conditional split R-hat does not assess the
-original selection chain; increase simulation effort when diagnostics are poor.
-Coefficients use subgroup-standardized predictor scales. Binary probability
-intervals use `type = "mean"`; binary response intervals are discrete.
+The intervals use model weights from the Laplace approximation. Check the
+selection chain and the conditional split R-hat separately. Coefficients
+use subgroup-standardized predictor scales. For binary outcomes,
+`type = "mean"` gives probability intervals and `type = "response"` gives
+discrete predictive intervals for future observations.
 
-## Survival migration from 0.1.2
+## Survival predictions
 
-Version 0.1.3 logs positive event and censoring times once, matching the original
-Biometrics supplementary code. Supply raw times, including positive times below
-one; refit previous survival models. The optional `survival_scale = "identity"`
-reproduces the historical raw-time implementation. The current `cv_imr()` uses training-fold refitting.
+Supply positive event and censoring times. The default model takes their logarithms internally.
 
-For log-time fits, `predict(fit, ...)` returns a log-time point prediction.
+For a log-time survival fit, `predict(fit, ...)` returns a log-time point prediction.
 `predict(draws, ...)` returns time-scale intervals and median point summaries.
 The time-scale posterior mean need not exist under the variance mixture; it is
 not estimated by averaging exponentiated draws. With `type = "mean"` the interval

@@ -3,11 +3,8 @@
 #' Each fold reruns preprocessing, variable selection, latent-response
 #' augmentation and MCMC using training subjects only, then calls [predict.imr()].
 #' All hyperparameters and MCMC budgets are copied from the original user inputs.
-#' This replaces the post-fit evaluator in versions <= 0.1.3; no legacy mode is
-#' provided. Previously reported CV scores must be recomputed.
 #'
-#' @param object An `imr` fit created by the current version. Old objects without
-#'   `fit_settings` must be refitted.
+#' @param object A fitted imr object containing the training data and controls.
 #' @param k Number of folds, at least two (default `5`).
 #' @param rounds Number of repetitions (default `2`).
 #' @param max_models Maximum training-fit models used by prediction (default `100`).
@@ -22,26 +19,26 @@
 #'
 #' @details
 #' Splits are balanced within availability subgroups and stratified by event
-#' status for survival or class for binary outcomes. Rare classes can still be
+#' status for survival or class for binary outcomes. Automatically generated
+#' splits use every fold, even when each subgroup has fewer than `k` subjects.
+#' Supplied fold assignments are validated and used unchanged. Rare classes can be
 #' absent from a test fold; undefined AUC/C-index values are `NA`, with a warning.
 #' Each training fit applies its own `ssize` filter. Unmodelled test subjects
-#' remain in `predictions` with missing predictions and are counted explicitly.
-#' All raw input subjects are evaluated; the `all` column also counts subgroups
-#' absent from the full fit. Report coverage alongside accuracy: pooled metrics
-#' use predicted subjects only.
-#' Formula transformations are reconstructed from the original training rows;
-#' test data use the training factor levels and transformation bases. Unseen
-#' factor levels fail explicitly. Any tuning or screening performed before the
+#' remain in the held-out table with missing predictions and are counted explicitly.
+#' Each availability subgroup in the eligible input data is reported, even
+#' if it was excluded from the full fit. Coverage is the fraction of held-out
+#' records with predictions. Scores use only predicted records. A subgroup
+#' without predictions has zero coverage and undefined scores.
+#' Each training fold determines the factor levels and the parameters of
+#' formula terms such as `poly()` and `scale()`. Prediction on the held-out
+#' rows reuses these values. Unseen factor levels trigger an error.
+#' See [imr()] for custom transformations. Any tuning or screening performed before the
 #' supplied inputs is outside this CV and requires a separate nested procedure.
 #' Runtime requires `k * rounds` MCMC fits. Budgets are not silently shortened.
 #'
-#' @return A list containing `total_cindex` and `subset_cindex` matrices, each
-#'   `rounds` by `(fitted subgroups + 1)`. The former scores pooled out-of-fold
-#'   predictions per round; the latter averages fold-level scores without
-#'   discarding undefined values. `predictions` records every evaluated subject,
-#'   prediction, response, round and fold. `n_unpredicted` is a matrix of missing
-#'   prediction counts with the same shape. Attributes record the metric,
-#'   actual folds, fold seeds and training/test audit metadata.
+#' @return An imr_cv object. Use [cv_scores()] for pooled or fold-mean
+#'   scores, summary() for coverage and as.data.frame() for predictions.
+#'   Undefined fold scores propagate to their mean.
 #' @seealso [imr()], [predict.imr()]
 #' @export
 cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
@@ -76,6 +73,17 @@ cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
           offset <- (offset + length(ix)) %% k
         }
       }
+      # Independent subgroup offsets can leave a fold empty when all
+      # subgroups are smaller than k. Moving one record preserves balance
+      # within its subgroup and stratum. Supplied assignments are never moved.
+      sizes <- tabulate(f, nbins = k)
+      for (empty in which(sizes == 0L)) {
+        donor <- which.max(sizes)
+        candidates <- which(f == donor)
+        f[candidates[sample.int(length(candidates), 1L)]] <- empty
+        sizes[donor] <- sizes[donor] - 1L
+        sizes[empty] <- 1L
+      }
       data.frame(id = av$id, round = r, fold = f)
     })
     folds <- do.call(rbind, assignments)
@@ -83,7 +91,7 @@ cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
   .imr_cv_validate_folds(folds, av$id, k, rounds)
   if (!is.null(object$formula) && is.null(object$formula_data))
     .imr_abort("Formula fit has no original formula data; refit with the current version.")
-  columns <- c(object$model_bitstrings, "all")
+  columns <- c(sort(unique(av$subgroup)), "all")
   total <- subset <- matrix(NA_real_, rounds, length(columns), dimnames = list(NULL, columns))
   missing <- matrix(0L, rounds, length(columns), dimnames = list(NULL, columns))
   predictions <- audits <- list(); undefined <- 0L
@@ -136,14 +144,14 @@ cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
         platforms <- inputs$platforms[active]
         keep <- which(vapply(platforms, nrow, 0L) > 0L)
         cov <- inputs$covariates
-        if (!is.null(object$formula)) {
+        if (!is.null(object$formula) && !is.null(cov)) {
           raw <- object$formula_data
           cov <- raw[raw[[object$formula_id]] %in% predict_ids, , drop = FALSE]
         }
         pred <- stats::predict(fit, newdata = platforms[keep],
           platform_names = as.character(keep), covariates = cov,
           max_models = max_models, verbose = verbose)
-        flat <- do.call(rbind, pred)
+        flat <- as.data.frame(pred)
         if (!is.null(flat) && nrow(flat)) {
           idx <- match(pr$id, flat$id)
           pr$prediction <- flat$predict[idx]
@@ -171,17 +179,17 @@ cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
     }
     predictions[[r]] <- pr
   }
-  if (any(missing[, "all"] > 0L)) .imr_warn("Some test subjects were not predicted after training-fold subgroup filtering; inspect `n_unpredicted` and coverage before interpreting scores.")
+  if (any(missing[, "all"] > 0L)) .imr_warn("Some test subjects were not predicted after training-fold subgroup filtering; inspect summary() for coverage before interpreting scores.")
   if (undefined > 0L || anyNA(total)) .imr_warn("Some CV scores are undefined (no comparable survival pairs, a single class, or no predictions); NA values are retained.")
-  result <- list(total_cindex = total, subset_cindex = subset,
+  result <- list(pooled = total, fold_mean = subset,
     predictions = do.call(rbind, predictions), n_unpredicted = missing)
-  attr(result, "metric") <- switch(type, right.censored = "C-index", binary = "AUC", continuous = "MSE")
-  attr(result, "validation") <- "training-refit"
-  attr(result, "folds") <- folds
-  attr(result, "training_audit") <- audits
-  attr(result, "settings") <- list(k = k, rounds = rounds, max_models = max_models,
+  result$metric <- switch(type, right.censored = "C-index", binary = "AUC", continuous = "MSE")
+  result$validation <- "training-refit"
+  result$folds <- folds
+  result$training_audit <- audits
+  result$settings <- list(k = k, rounds = rounds, max_models = max_models,
     seed = seed, fit_settings = st)
-  result
+  structure(result, class = "imr_cv")
 }
 
 .imr_cv_subset <- function(dat, ids) {
@@ -227,4 +235,99 @@ cv_imr <- function(object, k = 5, rounds = 2, max_models = 100,
     denominator <- denominator + sum(first | second)
   }
   if (!denominator) NA_real_ else numerator / denominator
+}
+
+#' Inspect cross-validation results
+#'
+#' @param x,object An imr_cv result or its summary for printing or subsetting.
+#' @param type Pool held-out predictions within each round or average
+#'   fold scores within the round. Undefined scores are retained.
+#' @param row.names,optional Reserved data frame arguments.
+#' @param ... For subsetting a summary, standard data frame indices and
+#'   the optional `drop` argument. Reserved for other methods.
+#' @return cv_scores() gives a matrix with one row per round, one column
+#'   per eligible availability subgroup and an overall `all` column.
+#'   cv_folds() returns fold assignments and cv_audit() the per-fold
+#'   training records. as.data.frame() returns all held-out rows. summary()
+#'   reports means and between-round standard deviations of pooled scores,
+#'   the mean of fold scores and coverage over all rounds, including counts
+#'   of missing predictions. Subsets that remain data frames retain the
+#'   metric, number of folds and number of rounds. Print methods return
+#'   their input invisibly.
+#' @export
+cv_scores <- function(object, type = c("pooled", "fold_mean")) {
+  .imr_require(object, "imr_cv")
+  object[[match.arg(type)]]
+}
+
+#' @rdname cv_scores
+#' @export
+cv_folds <- function(object) {
+  .imr_require(object, "imr_cv")
+  object$folds
+}
+
+#' @rdname cv_scores
+#' @export
+cv_audit <- function(object) {
+  .imr_require(object, "imr_cv")
+  object$training_audit
+}
+
+#' @rdname cv_scores
+#' @export
+as.data.frame.imr_cv <- function(x, row.names = NULL, optional = FALSE, ...) {
+  x$predictions
+}
+
+#' @rdname cv_scores
+#' @export
+summary.imr_cv <- function(object, ...) {
+  scores <- cv_scores(object)
+  rows <- as.data.frame(object)
+  groups <- colnames(scores)
+  n <- vapply(groups, function(g) {
+    if (g == "all") nrow(rows) else sum(rows$subgroup == g)
+  }, integer(1))
+  predicted <- n - colSums(object$n_unpredicted)
+  d <- data.frame(subgroup = groups, pooled = colMeans(scores),
+                  sd = apply(scores, 2L, stats::sd),
+                  fold_mean = colMeans(cv_scores(object, "fold_mean")),
+                  predicted = predicted, missing = n - predicted, coverage = predicted / n,
+                  row.names = NULL)
+  structure(d, class = c("summary.imr_cv", "data.frame"), metric = object$metric,
+            k = object$settings$k, rounds = object$settings$rounds)
+}
+
+#' @rdname cv_scores
+#' @export
+`[.summary.imr_cv` <- function(x, ...) {
+  out <- NextMethod("[")
+  # Column selection by [.data.frame can drop the summary's attributes.
+  if (is.data.frame(out)) {
+    for (key in c("metric", "k", "rounds")) {
+      attr(out, key) <- attr(x, key, exact = TRUE)
+    }
+  }
+  out
+}
+
+#' @rdname cv_scores
+#' @export
+print.summary.imr_cv <- function(x, ...) {
+  rounds <- attr(x, "rounds")
+  cat(sprintf("%d-fold cross-validation (%d %s), %s\n",
+              attr(x, "k"), rounds, if (rounds == 1L) "round" else "rounds",
+              attr(x, "metric")))
+  display <- x
+  if (rounds == 1L && ncol(display) > 1L) display$sd <- NULL
+  print.data.frame(display, digits = 4, row.names = FALSE)
+  invisible(x)
+}
+
+#' @rdname cv_scores
+#' @export
+print.imr_cv <- function(x, ...) {
+  print(summary(x))
+  invisible(x)
 }

@@ -4,13 +4,13 @@ test_that("all three outcome types fit without error and return valid output", {
     expect_s3_class(fit, "imr")
     expect_identical(fit$type_outcome, type)
     expect_true(all(is.finite(fit$log_posterior)))
-    expect_true(all(vapply(coef(fit), function(m) all(m >= 0 & m <= 1), logical(1))))
+    expect_true(all(vapply(inclusion_probabilities(fit), function(m) all(m >= 0 & m <= 1), logical(1))))
   }
 })
 
 test_that("the BMS (non-integrative) method also runs", {
   fit <- imr(
-    simIMR$platforms, simIMR$outcome.binary, cov = simIMR$covariates,
+    simIMR_binary$platforms, simIMR_binary$outcome, cov = simIMR_binary$covariates,
     type_outcome = "binary", method = "BMS",
     nu = c(-4, -3, -4), sample_mcmc = c(150, 75), ssize = 30, seed = 1)
   expect_s3_class(fit, "imr")
@@ -19,7 +19,7 @@ test_that("the BMS (non-integrative) method also runs", {
 
 test_that("the model runs without clinical covariates", {
   fit <- imr(
-    simIMR$platforms, simIMR$outcome.binary, cov = NULL,
+    simIMR_binary$platforms, simIMR_binary$outcome, cov = NULL,
     type_outcome = "binary",
     nu = c(-4, -3, -4), sample_mcmc = c(150, 75), ssize = 30, seed = 1)
   expect_s3_class(fit, "imr")
@@ -27,11 +27,11 @@ test_that("the model runs without clinical covariates", {
 })
 
 test_that("integer-valued outcomes are handled (coerced to double)", {
-  oc <- simIMR$outcome.binary
+  oc <- simIMR_binary$outcome
   oc$y <- as.integer(oc$y)
   expect_silent(
     suppressWarnings(imr(
-      simIMR$platforms, oc, cov = simIMR$covariates, type_outcome = "binary",
+      simIMR_binary$platforms, oc, cov = simIMR_binary$covariates, type_outcome = "binary",
       nu = c(-4, -3, -4), sample_mcmc = c(120, 60), ssize = 30, seed = 1))
   )
 })

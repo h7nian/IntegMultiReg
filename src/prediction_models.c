@@ -90,7 +90,7 @@ double *predict_bma(int model, int K, int n_selected_platforms, int sample_size,
  * compute regression coefficients used by prediction and cross-validation.
  */
 double ***infer_posterior_models(double **y, double ***C, double ****X, int sample, _Bool ****gamma_sample,
-                          double *nu, double ***theta, double *mrf, double *h, double h1, double h0,
+                          double *nu, double ***theta, double *log_mrf, double *h, double h1, double h0,
                           double hg, double alpha0,
                           double alpha, double psi, int *G, int n_subgroups, int n_platforms,
                           int *n_platform_models_c, int *n_model_platforms_c, int **model_platforms_c,
@@ -235,7 +235,7 @@ double ***infer_posterior_models(double **y, double ***C, double ****X, int samp
         free(selected_feature_index[ll]);
       free(selected_feature_index);
     }
-    post[l] = log_posterior(loglik, gamma_sample[sample - 1 - l1], nu, theta, mrf, alpha0, betaTh, n_subgroups,
+    post[l] = log_posterior(loglik, gamma_sample[sample - 1 - l1], nu, theta, log_mrf, alpha0, betaTh, n_subgroups,
                       n_platforms, G, n_platform_models_c);
   } // end number of models l=0
 

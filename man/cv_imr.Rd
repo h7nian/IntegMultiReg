@@ -15,57 +15,54 @@ cv_imr(
 )
 }
 \arguments{
-\item{object}{An `imr` fit created by the current version. Old objects without
-`fit_settings` must be refitted.}
+\item{object}{A fitted imr object containing the training data and controls.}
 
-\item{k}{Number of folds, at least two (default `5`).}
+\item{k}{Number of folds, at least two (default \code{5}).}
 
-\item{rounds}{Number of repetitions (default `2`).}
+\item{rounds}{Number of repetitions (default \code{2}).}
 
-\item{max_models}{Maximum training-fit models used by prediction (default `100`).}
+\item{max_models}{Maximum training-fit models used by prediction (default \code{100}).}
 
 \item{seed}{Optional integer seed for fold assignment and fold-fit seeds.
-With an explicit seed, the caller's RNG state is restored. With `NULL`,
+With an explicit seed, the caller's RNG state is restored. With \code{NULL},
 one seed is consumed from the caller's RNG, then its state is restored
-after that draw, so `set.seed()` remains reproducible.}
+after that draw, so \code{set.seed()} remains reproducible.}
 
-\item{verbose}{Print fold-fitting progress (default `FALSE`).}
+\item{verbose}{Print fold-fitting progress (default \code{FALSE}).}
 
-\item{folds}{Optional data frame with `id`, `round`, and `fold` columns.
+\item{folds}{Optional data frame with \code{id}, \code{round}, and \code{fold} columns.
 Each evaluated ID must appear exactly once per round. Supplying folds
 permits paired comparisons and outcome-isolation checks.}
 }
 \value{
-A list containing `total_cindex` and `subset_cindex` matrices, each
-  `rounds` by `(fitted subgroups + 1)`. The former scores pooled out-of-fold
-  predictions per round; the latter averages fold-level scores without
-  discarding undefined values. `predictions` records every evaluated subject,
-  prediction, response, round and fold. `n_unpredicted` is a matrix of missing
-  prediction counts with the same shape. Attributes record the metric,
-  actual folds, fold seeds and training/test audit metadata.
+An imr_cv object. Use \code{\link[=cv_scores]{cv_scores()}} for pooled or fold-mean
+scores, summary() for coverage and as.data.frame() for predictions.
+Undefined fold scores propagate to their mean.
 }
 \description{
 Each fold reruns preprocessing, variable selection, latent-response
-augmentation and MCMC using training subjects only, then calls [predict.imr()].
+augmentation and MCMC using training subjects only, then calls \code{\link[=predict.imr]{predict.imr()}}.
 All hyperparameters and MCMC budgets are copied from the original user inputs.
-This replaces the post-fit evaluator in versions <= 0.1.3; no legacy mode is
-provided. Previously reported CV scores must be recomputed.
 }
 \details{
 Splits are balanced within availability subgroups and stratified by event
-status for survival or class for binary outcomes. Rare classes can still be
-absent from a test fold; undefined AUC/C-index values are `NA`, with a warning.
-Each training fit applies its own `ssize` filter. Unmodelled test subjects
-remain in `predictions` with missing predictions and are counted explicitly.
-All raw input subjects are evaluated; the `all` column also counts subgroups
-absent from the full fit. Report coverage alongside accuracy: pooled metrics
-use predicted subjects only.
-Formula transformations are reconstructed from the original training rows;
-test data use the training factor levels and transformation bases. Unseen
-factor levels fail explicitly. Any tuning or screening performed before the
+status for survival or class for binary outcomes. Automatically generated
+splits use every fold, even when each subgroup has fewer than \code{k} subjects.
+Supplied fold assignments are validated and used unchanged. Rare classes can be
+absent from a test fold; undefined AUC/C-index values are \code{NA}, with a warning.
+Each training fit applies its own \code{ssize} filter. Unmodelled test subjects
+remain in the held-out table with missing predictions and are counted explicitly.
+Each availability subgroup in the eligible input data is reported, even
+if it was excluded from the full fit. Coverage is the fraction of held-out
+records with predictions. Scores use only predicted records. A subgroup
+without predictions has zero coverage and undefined scores.
+Each training fold determines the factor levels and the parameters of
+formula terms such as \code{poly()} and \code{scale()}. Prediction on the held-out
+rows reuses these values. Unseen factor levels trigger an error.
+See \code{\link[=imr]{imr()}} for custom transformations. Any tuning or screening performed before the
 supplied inputs is outside this CV and requires a separate nested procedure.
-Runtime requires `k * rounds` MCMC fits. Budgets are not silently shortened.
+Runtime requires \code{k * rounds} MCMC fits. Budgets are not silently shortened.
 }
 \seealso{
-[imr()], [predict.imr()]
+\code{\link[=imr]{imr()}}, \code{\link[=predict.imr]{predict.imr()}}
 }

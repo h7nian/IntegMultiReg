@@ -1,5 +1,57 @@
 # IntegMultiReg 0.1.5
 
+## Changes to the R interface
+
+* Match factor subject IDs by their labels across platforms, outcomes,
+  covariates and prediction data.
+* Keep all automatically generated CV folds nonempty and omit unused
+  covariates when predicting from intercept-only formulas.
+* Report KIRC feature screening as `neg_log10_wald_p`, the negative
+  base-10 logarithm of the two-sided Wald p-value from each Cox model.
+* Report every eligible availability subgroup in cross-validation results.
+  Subgroups without predictions have zero coverage and undefined scores.
+* Extract KIRC screening results and case-study metadata with
+  `model_inputs()`. The subgroup size threshold is a fitting argument
+  and is no longer stored in `kircIMR`.
+* Check formula terms for sample statistics that would be recomputed on
+  new subjects. Use `scale(age, scale = FALSE)` for centring and
+  `scale(age)` for standardization with training data. Supply fixed
+  breakpoints to `cut()`. Checks also cover `weighted.mean()` and
+  cumulative functions such as `cumsum()`.
+* Correct subgroup-pair labels for MRF interactions on platforms shared by
+  four or more fitted subgroups. Interaction draws, posterior summaries,
+  intervals and named trace plots now follow the sampler's pair order.
+* Pass any of `kircIMR`, `simIMR_binary`, `simIMR_continuous` and
+  `simIMR_survival` directly to `imr()`. The three simulated objects
+  replace `simIMR`. Use `model_inputs(x, "outcome")` for the response,
+  `as.data.frame(x)` for availability and `subgroup_sizes(fit)` for
+  counts after filtering. Refit stored models to record subject IDs.
+* Use `summary()`, `plot()` and `predict()` directly. The corresponding
+  snake-case wrappers have been removed. `predict(fit)` and `fitted(fit)`
+  return grouped predictions. Use `as.data.frame()` for individual records
+  including exclusions. `latent_responses(fit)` reports working responses.
+* Replace `coef(fit)` and `coef_imr(fit)` with `inclusion_probabilities(fit)`.
+  Replace `confint(fit, parm = "theta")` with `posterior_intervals(fit, "theta")`.
+  Use `"selection"` for discrete indicator intervals.
+* Apply `coef()`, `confint()` and `vcov()` to `posterior_draws(fit)` for
+  regression effects. Use `as.data.frame(summary(post))` for complete tables.
+* `cv_imr()` now returns an `imr_cv` object. Use `cv_scores(cv)` and
+  `cv_scores(cv, "fold_mean")` in place of the old `total_cindex` and
+  `subset_cindex` matrices. Use `as.data.frame(cv)` for held-out predictions.
+
+## Sampling and prediction
+
+* Compute the MRF normalizer on the log scale to avoid overflow for
+  large finite weights in fitting and prediction.
+* Use the same empirical quantile rule at exact probability jumps for
+  selection indicators and binary posterior predictive draws.
+* Check the MRF normalizer's limit of 30 retained availability subgroups
+  per platform before fitting or predicting with IMR or BMS.
+* Compute marginal posterior inclusion probabilities from retained inclusion
+  counts. Features with a maximum mPIP of exactly 0.5 are now excluded at
+  the default threshold.
+* Binary posterior predictive intervals for future outcomes now use empirical
+  quantiles, so both endpoints are either zero or one.
 * Match named platform lists in `predict()` to training platforms by name.
   Unnamed lists retain positional matching; explicit `platform_names` indices
   take precedence. Reject unknown, duplicated or partially supplied names.

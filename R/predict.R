@@ -8,7 +8,7 @@
 #' factors before Bayesian model averaging.
 #'
 #' @param object A fitted object of class `"imr"` returned by [imr()].
-#' @param newdata A list of data frames with the new platform measurements, or
+#' @param newdata Omit for fitted values. Otherwise supply a list of data frames with the new platform measurements, or
 #'   an [imr_data()] object created for prediction. When an `imr_data` object is
 #'   supplied, its covariates are used automatically.
 #'   Each data frame must include `id` as the first column, followed by finite
@@ -25,7 +25,10 @@
 #'   fitted with covariates and ignored with a warning when it was not.
 #'   For a formula fit, supply the original predictor columns (including factors
 #'   and variables used in transformations). The training terms, factor levels
-#'   and contrasts are reused. The training identifier name is also accepted.
+#'   and contrasts are reused. Direct `poly()` and `scale()` terms use the
+#'   polynomial basis and centring or scaling constants fitted on the training
+#'   data. See [imr()] for custom transformations. The training identifier
+#'   name is also accepted.
 #'   Alternatively, an already encoded numeric model matrix may be supplied as
 #'   a data frame with `id` and exactly the fitted covariate column names.
 #' @param max_models Integer; the maximum number of distinct selection models
@@ -35,41 +38,59 @@
 #' @param ... Unused; present for S3 compatibility.
 #'
 #' @details
-#' Predictions are only produced for subjects observed on at least one platform
-#' (and, when `covariates` is supplied, with covariate data).  For `"binary"`
-#' outcomes the returned `predict` column is a probability obtained through the
-#' probit link (`pnorm`) within each model before averaging; for `"continuous"` and `"right.censored"` outcomes it
-#' is the predicted working response. For default log-time survival fits it is
-#' on the log-time scale; exponentiating gives a transformed point prediction,
-#' not a posterior mean survival time. Old and identity-scale fits retain their
-#' historical response scale.
+#' Each subject needs an observed platform and any required covariates.
+#' For binary responses the sampler applies the probit link before model
+#' averaging. Continuous predictions use the response scale. For survival
+#' fits the default is log time. Exponentiating gives a transformed point
+#' estimate. See [predict.imr_posterior()] for time-scale intervals.
 #'
-#' @return A named list with one data frame per active availability subgroup
-#'   model. Each data frame has columns `id` (subject identifier) and `predict`
-#'   (predicted value or probability at full numeric precision).
-#'
+#' @return An `imr_prediction` object grouped by modeled subgroup.
+#'   Convert it with `as.data.frame()` to see the subject identifier,
+#'   subgroup, prediction and reason for any missing prediction.
+#'   Fitted values use the same scale. The method `nobs()` counts
+#'   modeled subjects.
 #' @seealso [imr()], [cv_imr()]
 #'
 #' @examples
 #' \donttest{
-#' data("simIMR", package = "IntegMultiReg")
+#' data("simIMR_binary", package = "IntegMultiReg")
 #' fit <- imr(
-#'   platform_data_list = simIMR$platforms, outcome = simIMR$outcome,
-#'   cov = simIMR$covariates, type_outcome = "binary",
+#'   simIMR_binary,
 #'   nu = c(-4, -3, -4), sample_mcmc = c(200, 100), ssize = 5, seed = 1
 #' )
-#' new_x <- simIMR$platforms[[1]][1:10, ]
-#' new_z <- simIMR$platforms[[2]][1:7, ]
-#' predict(fit, newdata = list(new_x, new_z), covariates = simIMR$covariates)
+#' head(as.data.frame(fitted(fit)))
+#' summary(predict(fit, newdata = simIMR_binary))
 #' }
 #' @export
-predict.imr <- function(object, newdata, platform_names = NULL,
+predict.imr <- function(object, newdata = NULL, platform_names = NULL,
                         covariates = NULL, max_models = 100,
                         verbose = FALSE, ...) {
+  if (is.null(newdata)) {
+    if (!is.null(platform_names) || !is.null(covariates)) {
+      .imr_abort("Supply newdata when specifying platform names or covariates.")
+    }
+    return(stats::fitted(object, max_models = max_models, verbose = verbose))
+  }
+  .imr_point_prediction(object, newdata, platform_names, covariates, max_models, verbose)
+}
+
+#' @rdname predict.imr
+#' @export
+fitted.imr <- function(object, max_models = 100, verbose = FALSE, ...) {
+  .imr_point_prediction(object, NULL, NULL, NULL, max_models, verbose)
+}
+
+#' @rdname predict.imr
+#' @export
+nobs.imr <- function(object, ...) sum(subgroup_sizes(object))
+
+.imr_point_prediction <- function(object, newdata, platform_names, covariates,
+                                  max_models, verbose) {
   .imr_check_flag(verbose, "verbose")
   max_models <- .imr_check_integer_scalar(max_models, "max_models", min = 1)
   inputs <- .imr_prediction_inputs(object, newdata, platform_names, covariates)
-  if (!is.null(inputs$empty)) return(inputs$empty)
+  if (!is.null(inputs$empty)) return(.imr_predictions(inputs$empty, inputs$excluded))
+  .imr_check_mrf_size(object$data1[[2]], object$platform_names)
   x_train <- inputs$x_train
   x_test <- inputs$x_test
   cova_test <- inputs$cova_test
@@ -78,9 +99,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
   model_names <- inputs$model_names
   n_platform <- inputs$n_platform
   type_outcome <- object$type_outcome
-  if (is.null(type_outcome)) type_outcome <- "right.censored"
   method <- object$method
-  if (is.null(method)) method <- "IMR"
   method_c <- as.character(method)
   results <- .quietly(verbose, .Call("mainFunctionPredictionTest",
     h0_c = object$list_hyperpara[1],
@@ -119,7 +138,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
   }, sample_ids, results, SIMPLIFY = FALSE)
 
   names(res) <- paste("model:", model_names, sep = "")
-  return(res)
+  .imr_predictions(res, inputs$excluded)
 }
 
 #' @keywords internal
@@ -136,7 +155,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
   .imr_check_id_frame(data.frame(id = ids), "covariates",
                       require_rows = FALSE, require_features = FALSE)
   tt <- stats::delete.response(object$terms)
-  variables <- all.vars(tt)
+  variables <- intersect(all.vars(tt), names(object$formula_data))
   if (!all(variables %in% names(covariates))) {
     # Preserve the component-wise interface for explicitly encoded matrices.
     if (identical(setdiff(names(covariates), id), object$covariate_names)) {
@@ -146,6 +165,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     .imr_abort(sprintf("`covariates` is missing formula variable(s): %s.",
                        paste(setdiff(variables, names(covariates)), collapse = ", ")))
   }
+  .imr_check_formula_transforms(tt, names(covariates))
   mf <- stats::model.frame(tt, data = covariates, na.action = stats::na.fail,
                             xlev = object$xlevels)
   mm <- stats::model.matrix(tt, mf, contrasts.arg = object$contrasts)
@@ -162,15 +182,16 @@ predict.imr <- function(object, newdata, platform_names = NULL,
   if (!inherits(object, "imr")) {
     .imr_abort("`object` must be an `imr` object returned by `imr()`.")
   }
-  type_outcome <- object$type_outcome
-  if (is.null(type_outcome)) {
-    type_outcome <- "right.censored"
-  }
-  method <- object$method
-  if (is.null(method)) method <- "IMR"
   n_platform <- as.integer(object$data1[[1]])
   n_cov <- as.integer(object$data1[[7]])
 
+  training <- is.null(newdata)
+  if (training) {
+    if (!is.null(platform_names) || !is.null(covariates)) {
+      .imr_abort("Supply newdata when specifying platform names or covariates.")
+    }
+    newdata <- object$input_data
+  }
   if (inherits(newdata, "imr_data")) {
     validate_imr_data(newdata)
     if (!is.null(covariates)) {
@@ -265,7 +286,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     covariates <- NULL
   }
   if (!is.null(covariates)) {
-    if (!is.null(object$terms)) {
+    if (!training && !is.null(object$terms)) {
       covariates <- .imr_prediction_covariates(object, covariates)
     }
     .imr_check_id_frame(covariates, "covariates", require_rows = FALSE)
@@ -282,17 +303,9 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     }
   }
 
-  all_ids <- unique(unlist(lapply(newdata, function(df) df$id)))
-
-  ## We only predict subjects with covariate data that are observed in at least one omics platform
-  if (!is.null(covariates)) {
-    all_ids <- intersect(all_ids, covariates$id)
-  }
-
-  if (length(all_ids) == 0) {
-    .imr_warn(
-      "No subjects have both the required covariates and at least one platform."
-    )
+  all_ids <- .imr_platform_ids(newdata)
+  if (!length(all_ids)) {
+    .imr_warn("No subjects have both the required covariates and at least one platform.")
     return(list(empty = .imr_empty_predictions(model_names)))
   }
   # Rows correspond to subjects and columns correspond to platforms.
@@ -311,6 +324,27 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     function(x) paste(as.integer(rev(x)), collapse = "")
   )
 
+  reason <- rep(NA_character_, length(all_ids))
+  reason[!bitstrings %in% model_names] <- "unmodeled subgroup"
+  if (!is.null(covariates)) reason[!all_ids %in% covariates$id] <- "missing covariates"
+  if (training) {
+    reason[!all_ids %in% object$input_data$outcome$id] <- "missing outcome"
+  }
+  excluded <- data.frame(id = all_ids, subgroup = bitstrings, reason = reason,
+                         row.names = NULL)[!is.na(reason), , drop = FALSE]
+  rownames(excluded) <- NULL
+  if (!training && any(reason == "unmodeled subgroup", na.rm = TRUE)) {
+    .imr_warn(sprintf("%d subject(s) do not belong to availability subgroup models retained during training and were not predicted.",
+                      sum(reason == "unmodeled subgroup", na.rm = TRUE)))
+  }
+  if (all(!is.na(reason))) {
+    if (all(reason == "missing covariates")) {
+      .imr_warn("No subjects have both the required covariates and at least one platform.")
+    }
+    return(list(empty = .imr_empty_predictions(model_names), excluded = excluded))
+  }
+  all_ids <- all_ids[is.na(reason)]
+  bitstrings <- bitstrings[is.na(reason)]
   x_train <- object$data2[[1]]
   unique_patterns <- model_names
   platforms <- newdata
@@ -339,21 +373,6 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     }
     sample_ids[[pat]] <- subgroup_ids
     x_test[[pat]] <- subgroup_list
-  }
-
-  if (length(unlist(sample_ids)) == 0) {
-    .imr_warn(
-      "No new subjects belong to availability subgroup models retained during training."
-    )
-    return(list(empty = .imr_empty_predictions(model_names)))
-  }
-  routed_ids <- unique(unlist(sample_ids, use.names = FALSE))
-  dropped_ids <- setdiff(as.character(all_ids), as.character(routed_ids))
-  if (length(dropped_ids) > 0L) {
-    .imr_warn(sprintf(
-      "%d subject(s) do not belong to availability subgroup models retained during training and were not predicted.",
-      length(dropped_ids)
-    ))
   }
 
   ### Create a vector that shows the presence of models in the test data
@@ -402,7 +421,7 @@ predict.imr <- function(object, newdata, platform_names = NULL,
     )
   }
 
-  list(x_train = x_train, x_test = x_test, cova_test = cova_test,
+  list(excluded = excluded, x_train = x_train, x_test = x_test, cova_test = cova_test,
        sample_ids = sample_ids, samplesize_test = samplesize_test,
        model_names = model_names, n_platform = n_platform)
 }

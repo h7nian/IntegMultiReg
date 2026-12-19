@@ -14,7 +14,7 @@ validate_imr <- function(object) {
     "gam_mean", "theta_mean", "log_posterior", "gam_sample",
     "model_bitstrings", "sample_size", "platform_names", "feature_names",
     "n_platform", "type_outcome", "method", "sample_mcmc", "theta_sample",
-    "platform_models"
+    "platform_models", "subject_ids", "estimate_latent_y", "input_data"
   )
   missing <- setdiff(required, names(object))
   if (length(missing) > 0L) {
@@ -96,8 +96,22 @@ validate_imr <- function(object) {
       any(!is.finite(object$log_posterior))) {
     .imr_abort("`log_posterior` must be finite and numeric.")
   }
-  if (length(object$model_bitstrings) != length(object$sample_size)) {
-    .imr_abort("Subgroup labels and sample sizes have inconsistent lengths.")
+  groups <- object$model_bitstrings
+  ids <- object$subject_ids
+  sizes <- object$sample_size
+  z <- object$estimate_latent_y
+  if (!length(groups) || anyNA(groups) || anyDuplicated(groups) ||
+      !identical(names(ids), groups) || !identical(names(sizes), groups) ||
+      any(!is.finite(sizes)) || any(sizes < 1) || any(lengths(ids) != sizes) ||
+      length(z) != length(groups) || any(lengths(z) != sizes) ||
+      !all(vapply(z, function(x) is.numeric(x) && all(is.finite(x)), logical(1)))) {
+    .imr_abort("Subgroup labels, subject IDs, sizes or latent responses are inconsistent.")
+  }
+  av <- as.data.frame(object$input_data)
+  for (i in seq_along(groups)) {
+    if (anyDuplicated(ids[[i]]) || !setequal(ids[[i]], av$id[av$subgroup == groups[i]])) {
+      .imr_abort("Subject IDs do not match the fitted subgroup.")
+    }
   }
   invisible(TRUE)
 }
@@ -115,7 +129,9 @@ validate_imr <- function(object) {
 #' @param level Credible interval level between zero and one (default `0.95`).
 #' @param ... Unused; present for future methods.
 #' @return An object of class `"posterior_summary.imr"` containing `selection`
-#'   and `theta` tables.
+#'   and `theta` tables. Use as.data.frame() to stack the tables by platform.
+#'   Selection quantiles are computed from the empirical distribution of
+#'   binary indicators. The corresponding means estimate inclusion probabilities.
 #' @export
 posterior_summary <- function(object, ...) {
   UseMethod("posterior_summary")
@@ -133,6 +149,11 @@ posterior_summary.imr <- function(object, level = 0.95, ...) {
 
   selection <- lapply(seq_len(object$n_platform), function(l) {
     template <- .imr_mpip(object, l)
+    if (!length(template)) {
+      return(data.frame(subgroup = character(), feature = character(),
+                        mean = numeric(), sd = numeric(), lower = numeric(),
+                        median = numeric(), upper = numeric()))
+    }
     rows <- vector("list", nrow(template) * ncol(template))
     at <- 0L
     for (i in seq_len(nrow(template))) {
@@ -142,7 +163,7 @@ posterior_summary.imr <- function(object, level = 0.95, ...) {
           object$gam_sample,
           function(draw) as.numeric(draw[[l]][i, j]), numeric(1L)
         )
-        qs <- stats::quantile(draws, probs = probs, names = FALSE, type = 8)
+        qs <- .imr_binary_quantiles(draws, probs)
         rows[[at]] <- data.frame(
           subgroup = rownames(template)[i],
           feature = colnames(template)[j],
@@ -165,14 +186,13 @@ posterior_summary.imr <- function(object, level = 0.95, ...) {
         median = numeric(), upper = numeric()
       ))
     }
-    subgroup_names <- object$model_bitstrings[object$platform_models[[l]]]
-    pairs <- utils::combn(seq_along(subgroup_names), 2L)
+    pairs <- .imr_theta_pairs(object, l)
     rows <- lapply(seq_len(ncol(samples)), function(j) {
       draws <- samples[, j]
       qs <- stats::quantile(draws, probs = probs, names = FALSE, type = 8)
       data.frame(
-        subgroup1 = subgroup_names[pairs[1L, j]],
-        subgroup2 = subgroup_names[pairs[2L, j]],
+        subgroup1 = pairs$subgroup1[j],
+        subgroup2 = pairs$subgroup2[j],
         mean = mean(draws), sd = stats::sd(draws),
         lower = qs[1L], median = qs[2L], upper = qs[3L],
         row.names = NULL, stringsAsFactors = FALSE
@@ -187,6 +207,8 @@ posterior_summary.imr <- function(object, level = 0.95, ...) {
   out
 }
 
+#' @rdname posterior_summary
+#' @param x A posterior summary.
 #' @export
 print.posterior_summary.imr <- function(x, ...) {
   cat(sprintf("IMR posterior summary (%.1f%% credible intervals)\n", 100 * x$level))
@@ -200,25 +222,36 @@ print.posterior_summary.imr <- function(x, ...) {
 }
 
 
-#' Credible Intervals for an IMR Fit
-#'
-#' Standard `confint()` interface to [posterior_summary()].
-#'
-#' @param object A fitted `"imr"` object.
-#' @param parm Either `"all"`, `"selection"` or `"theta"`.
-#' @param level Credible interval level.
-#' @param ... Additional arguments passed to [posterior_summary()].
-#' @return A list of per-platform credible-interval tables, or a list with both
-#'   selection and theta results when `parm = "all"`.
+#' @rdname posterior_summary
+#' @param type Which posterior table to extract.
+#' @param row.names,optional Reserved data frame arguments.
 #' @export
-confint.imr <- function(object, parm = c("all", "selection", "theta"),
-                        level = 0.95, ...) {
-  parm <- match.arg(parm)
-  out <- posterior_summary(object, level = level, ...)
-  if (parm == "all") return(list(selection = out$selection, theta = out$theta))
-  out[[parm]]
+as.data.frame.posterior_summary.imr <- function(x, row.names = NULL, optional = FALSE,
+                                                ..., type = c("selection", "theta")) {
+  .imr_bind(x[[match.arg(type)]], "platform")
 }
 
+#' Posterior intervals for interactions or selection indicators
+#'
+#' @param object A fitted imr model.
+#' @param type Quantity to report. Selection endpoints are empirical quantiles
+#'   of the binary indicators. Their means are inclusion probabilities.
+#' @param level Equal-tail credible level.
+#' @param platform Optional platform name or index.
+#' @return A data frame of labeled posterior summaries and interval endpoints.
+#' @seealso [posterior_summary()], [posterior_draws()]
+#' @export
+posterior_intervals <- function(object, type = c("theta", "selection"),
+                                level = 0.95, platform = NULL) {
+  type <- match.arg(type)
+  d <- as.data.frame(posterior_summary(object, level = level), type = type)
+  if (!is.null(platform)) {
+    labs <- platform_names(object)
+    d <- d[d$platform == labs[.imr_index(platform, labs, "platform")], , drop = FALSE]
+    rownames(d) <- NULL
+  }
+  d
+}
 
 #' Compare Fitted IMR Models
 #'
@@ -258,6 +291,12 @@ compare_imr <- function(..., threshold = 0.5) {
       "availability subgroups."
     ))
   }
+  if (any(vapply(fits, function(fit) {
+    !identical(fit$subject_ids, reference$subject_ids) ||
+      !identical(fit$input_data$outcome, reference$input_data$outcome)
+  }, logical(1)))) {
+    .imr_warn("Subjects or responses differ across fits. Interpret comparisons accordingly.")
+  }
   fit_names <- names(fits)
   if (is.null(fit_names) || any(!nzchar(fit_names))) {
     fit_names <- paste0("fit", seq_along(fits))
@@ -266,7 +305,7 @@ compare_imr <- function(..., threshold = 0.5) {
     fit <- fits[[i]]
     selected <- sum(vapply(
       fit$gam_mean,
-      function(m) sum(apply(m, 2L, max) > threshold), integer(1L)
+      function(m) if (length(m)) sum(apply(m, 2L, max) > threshold) else 0L, integer(1L)
     ))
     data.frame(
       fit = fit_names[i], outcome = fit$type_outcome, method = fit$method,

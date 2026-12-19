@@ -38,6 +38,7 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
                   SEXP newCC_list,
                   SEXP sample, SEXP burnin)
 {
+    check_mrf_platforms(platform_models_R);
     clock_t t = clock();
     int protect_count = 0;
     /* platform_models_R maps each platform to the subgroups using it;
@@ -330,11 +331,12 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
                 n_model_platforms_c, sample_size_ptr,
                 log_likelihood, logdet, scal, h, h1, h0, hg, alpha, psi, K);
 
-    double *mrf = calloc(n_platforms, sizeof(double));
+    double *log_mrf = calloc(n_platforms, sizeof(double));
+    Rprintf("Log MRF normalizers: ");
     for (int l = 0; l < n_platforms; l++)
     {
-        compute_mrf_normalizer(n_platform_models_c[l], theta[l], nu[l], &mrf[l]);
-        Rprintf("%.3lf ", mrf[l]);
+        compute_log_mrf_normalizer(n_platform_models_c[l], theta[l], nu[l], &log_mrf[l]);
+        Rprintf("%.3lf ", log_mrf[l]);
     }
 
     // int s, su, su1;
@@ -440,7 +442,7 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
         {
             for (int l = 0; l < n_platforms; l++)
             {
-                 sample_mrf_theta(G[l], n_platform_models_c[l], theta[l], accept_theta[l], &mrf[l],
+                 sample_mrf_theta(G[l], n_platform_models_c[l], theta[l], accept_theta[l], &log_mrf[l],
                           gamma[l], nu[l], alpha0, betaTh[l], r);
             }
             if (s >= burnin_c)
@@ -467,14 +469,14 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
                 {
                     for (int j = 0; j < G[l]; j++)
                     {
-                        gamma_mean[l][m][j] += gamma[l][m][j] / (double)sample_c;
+                        gamma_mean[l][m][j] += gamma[l][m][j];
                         gamma_sample[s - burnin_c][l][m][j] = gamma[l][m][j];
                     }
                 }
             }
         }
 
-        log_posterior_sample[s] = log_posterior(log_likelihood, gamma, nu, theta, mrf, alpha0, betaTh, n_subgroups,
+        log_posterior_sample[s] = log_posterior(log_likelihood, gamma, nu, theta, log_mrf, alpha0, betaTh, n_subgroups,
                               n_platforms, G, n_platform_models_c);
 
         // Print status every 10% of the MCMC samples
@@ -552,9 +554,13 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
     SEXP GamMean_R;
     PROTECT(GamMean_R = allocVector(VECSXP, n_platforms));
     protect_count++;
-    /// return gamma_mean
+    // Divide retained counts once so ties at the selection threshold stay exact.
     for (int l = 0; l < n_platforms; l++)
     {
+        for (int m = 0; m < n_platform_models_c[l]; m++)
+            for (int j = 0; j < G[l]; j++)
+                gamma_mean[l][m][j] /= (double)sample_c;
+
         SEXP gamXmeanMatrix = PROTECT(c_array_to_r_matrix(gamma_mean[l], n_platform_models_c[l], G[l]));
         SET_VECTOR_ELT(GamMean_R, l, gamXmeanMatrix);
         UNPROTECT(1);
@@ -723,7 +729,7 @@ SEXP main_function(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_R, SEXP alpha0_R
         free(theta_sample);
     }
     gsl_rng_free(r);
-    free(mrf);
+    free(log_mrf);
 
     for (int l = 0; l < n_platforms; l++)
     {

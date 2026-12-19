@@ -6,37 +6,24 @@
 #' everyone, and three outcome types (continuous, binary and right-censored)
 #' driven by the same latent signal.
 #'
-#' The platforms are observed on the following subjects, which induces four
-#' non-empty availability subgroups (bitstrings over genomic/proteomic/
-#' metabolomic): `011` (120 subjects), `111` (60), `101` (60) and `100` (60).
-#'
-#' @format A named list with the components:
-#' \describe{
-#'   \item{platforms}{A list of three data frames, `genomic` (20 features,
-#'     subjects 1--240), `proteomic` (10 features, subjects 1--180) and
-#'     `metabolomic` (8 features, subjects 121--300).  Each has an `id` column
-#'     followed by the feature columns.}
-#'   \item{covariates}{A data frame of three clinical covariates (`age`, `sex`,
-#'     `stage`) with an `id` column, available for all 300 subjects.}
-#'   \item{outcome}{The binary outcome data frame (alias of
-#'     `outcome.binary`), used as the canonical demonstration outcome.}
-#'   \item{outcome.binary}{Data frame with `id` and a 0/1 response `y`.}
-#'   \item{outcome.continuous}{Data frame with `id` and a numeric response `y`.}
-#'   \item{outcome.survival}{Data frame with `id`, observed `time` and event
-#'     indicator `status` (1 = event, 0 = censored).}
-#'   \item{truth}{A list giving, per platform, the column indices of the
-#'     features with non-zero effects used to generate the outcomes.}
-#' }
-#'
-#' @details The generating script is provided in `data-raw/make_simIMR.R`.
-#'
+#' The 300 subjects form four subgroups, 011 (120), 100, 101 and 111
+#' (60 each). The rightmost bit represents the genomic platform.
+#' @format Three [imr_data()] objects with the same genomic (20 features),
+#'   proteomic (10) and metabolomic (8) platforms and age, sex and stage.
+#'   Each contains one outcome table keyed by id. The binary and continuous
+#'   tables contain y. The survival table contains time and status (1 for
+#'   an event). The truth metadata give active feature indices per platform.
 #' @examples
-#' data("simIMR", package = "IntegMultiReg")
-#' sapply(simIMR$platforms, dim)
-#' str(simIMR$truth)
+#' summary(simIMR_survival)
+#' model_inputs(simIMR_binary, "truth")
 #' @keywords datasets
-"simIMR"
+"simIMR_binary"
 
+#' @rdname simIMR_binary
+"simIMR_continuous"
+
+#' @rdname simIMR_binary
+"simIMR_survival"
 
 #' Reduced TCGA-KIRC Multi-Platform Survival Example
 #'
@@ -55,36 +42,22 @@
 #' re-identification or linkage to external resources.  The generating script is
 #' provided in the source repository under `data-raw/make_kircIMR.R`.
 #'
-#' @format A named list with the components:
-#' \describe{
-#'   \item{platforms}{A list of three data frames, `mrna`, `mirna` and
-#'     `methylation`.  Each has an `id` column containing package-internal
-#'     patient labels followed by screened molecular features.}
-#'   \item{covariates}{Clinical covariates with an `id` column: age at initial
-#'     diagnosis, female sex indicator, pathologic stage and histologic grade.}
-#'   \item{outcome}{Alias of `outcome.survival`, for convenience.}
-#'   \item{outcome.survival}{Data frame with `id`, observed survival/follow-up
-#'     time in days and event indicator `status` (1 = deceased, 0 = censored).}
-#'   \item{feature_screening}{Per-platform feature-ranking information and a
-#'     short description of the screening procedure used to create the reduced
-#'     panel.}
-#'   \item{platform_availability}{Patient-level logical matrix indicating which
-#'     of the three platforms are available.}
-#'   \item{subgroup_sizes}{Counts of the non-empty availability subgroups
-#'     induced by the reduced data.}
-#'   \item{model_subgroup_sizes}{The availability subgroups that would be
-#'     modelled under the default real-data illustration threshold
-#'     `ssize = 30`.}
-#'   \item{paper_alignment}{Metadata describing how the reduced example maps to
-#'     the Biometrics KIRC case study.}
-#'   \item{source}{Source URLs and reference metadata.}
-#' }
+#' @format An [imr_data()] object for 522 subjects with three molecular
+#'   platforms, age, sex, pathologic stage and histologic grade. The outcome
+#'   table contains id, observed time in days and status (1 for death).
+#'   The five availability groups include a singleton. The fitting threshold
+#'   is applied by [imr()]. Use [model_inputs()] with `"feature_screening"`,
+#'   `"paper_alignment"` or `"source"` to inspect the screening results,
+#'   the comparison with the original study or the source URLs.
 #'
-#' @details The source data are public UCSC Xena TCGA-KIRC sampleMap files:
+#' @details The public UCSC Xena files cover
 #' mRNA expression (`HiSeqV2`), miRNA expression (`miRNA_HiSeq_gene`), DNA
-#' methylation (`HumanMethylation450`) and the KIRC clinical matrix.  Molecular
-#' features are screened with univariable Cox models after basic filtering, and
-#' missing molecular values in the retained panel are median-imputed within
+#' methylation (`HumanMethylation450`) and the KIRC clinical matrix.
+#' The screening tables report `neg_log10_wald_p`, the negative base-10
+#' logarithm of the two-sided Wald p-value from a univariable Cox model.
+#' Methylation candidates are first selected by variance. The replication
+#' script `make_kircIMR.R` reproduces this screening from the source files.
+#' Missing molecular values in the retained panel are median-imputed within
 #' feature.  The full Biometrics analysis used 776 mRNA, 91 miRNA and 729 DNA
 #' methylation features; this package example retains 50, 30 and 50 features,
 #' respectively, to keep examples lightweight.  The package does not distribute
@@ -101,8 +74,7 @@
 #'
 #' @examples
 #' data("kircIMR", package = "IntegMultiReg")
-#' sapply(kircIMR$platforms, dim)
-#' kircIMR$subgroup_sizes
-#' kircIMR$model_subgroup_sizes
+#' summary(kircIMR)
+#' model_inputs(kircIMR, "source")$urls
 #' @keywords datasets
 "kircIMR"

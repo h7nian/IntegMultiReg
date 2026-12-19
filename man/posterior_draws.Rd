@@ -14,27 +14,26 @@ posterior_draws(
 )
 }
 \arguments{
-\item{object}{An `imr` fit with stored data and selection draws.}
+\item{object}{An \code{imr} fit with stored data and selection draws.}
 
-\item{draws}{Number of model-averaged draws to return (default `1000`).}
+\item{draws}{Number of model-averaged draws to return (default \code{1000}).}
 
 \item{burnin}{Conditional Gibbs burn-in iterations for each distinct
-subgroup selection model and each chain (default `1000`).}
+subgroup selection model and each chain (default \code{1000}).}
 
-\item{chains}{Number of conditional chains, at least two (default `2`).}
+\item{chains}{Number of conditional chains, at least two (default \code{2}).}
 
 \item{conditional_draws}{Minimum retained iterations per conditional chain
-used for sampling and split R-hat (default `200`). Increase with `burnin` and/or
-`conditional_draws` if the reported conditional diagnostics are poor.}
+used for sampling and split R-hat (default \code{200}). Increase with \code{burnin} and/or
+\code{conditional_draws} if the reported conditional diagnostics are poor.}
 
 \item{seed}{Integer seed. The caller's random-number state is restored.}
 }
 \value{
-An `imr_posterior` object containing `beta` (one draws-by-coefficients
-  matrix per subgroup), `variance`, source `model_draw` indices, conditional
-  `diagnostics`, and the originating `fit`. Coefficient column names distinguish
-  clinical variables from platform features. Use `summary()`, `confint()`,
-  `coef()` and `predict()` on this object.
+An \code{imr_posterior} object. Use \code{\link[=coefficient_draws]{coefficient_draws()}} and
+\code{\link[=variance_draws]{variance_draws()}} to extract samples by subgroup. Inspect the
+conditional chains with \code{\link[=posterior_diagnostics]{posterior_diagnostics()}}. The methods
+\code{coef()}, \code{confint()} and \code{vcov()} summarize regression coefficients.
 }
 \description{
 Augments the retained selection models with conditional coefficient and
@@ -46,7 +45,7 @@ effects, follow the original first-order pMOM prior. Inactive molecular
 coefficients are exactly zero. Molecular and clinical slopes are on the
 subgroup-standardized predictor scale; responses are not standardized.
 
-Whole selection draws are resampled uniformly from `object$gam_sample`,
+Whole selection states are resampled uniformly from the retained draws,
 preserving their empirical joint distribution across subgroups. For each
 distinct subgroup model, a Gibbs sampler draws coefficients and variance
 conditional on the observed data. Binary and censored responses are augmented
@@ -60,7 +59,7 @@ conditional Gibbs draws do not make those weights exact. Classical split
 R-hat is reported for each conditional model and does not diagnose the
 original selection chain. Inspect both stages and increase simulation effort
 before interpreting intervals. Runtime grows with the number of distinct
-subgroup selection models, not just `draws`.
+subgroup selection models, not just \code{draws}.
 
 Old survival fits without explicit response-scale metadata must be refitted.
 Log-time fits return coefficients for log time; identity-scale fits are
@@ -70,13 +69,13 @@ retained only for historical compatibility.
 \donttest{
 x <- data.frame(id = 1:40, marker = seq(-1, 1, length.out = 40))
 y <- data.frame(id = x$id, y = 1 + x$marker + sin(x$id) / 3)
-fit <- imr(list(assay = x), y, type_outcome = "continuous",
-           h0 = 1, sample_mcmc = c(500, 250), seed = 1)
+dat <- imr_data(list(assay = x), y, type_outcome = "continuous")
+fit <- imr(dat, hh = 1, sample_mcmc = c(500, 250), seed = 1)
 draws <- posterior_draws(fit, draws = 1000, burnin = 1000,
                          conditional_draws = 1000, seed = 2)
 summary(draws)
 }
 }
-\references{
-Chekouo et al. (2017). \doi{10.1111/biom.12587}, Section 3.1 and Web Appendix C.
+\seealso{
+\code{\link[=predict.imr_posterior]{predict.imr_posterior()}}
 }

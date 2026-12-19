@@ -14,8 +14,8 @@ Description: A Bayesian framework that integrates several regression models to
     identify a parsimonious set of biomarkers shared across disparate data
     platforms (for example genomic, transcriptomic and proteomic assays).
     Subjects are partitioned into subgroups defined by their pattern of
-    platform availability, so that no subject with partially missing platform
-    data is excluded, and information is borrowed across subgroups through a
+    platform availability. Eligible subgroups can include subjects with
+    incomplete platform coverage. Information is shared through a
     Markov random field prior on the variable-selection indicators together
     with non-local (product moment) priors on the regression effects. The
     methodology was introduced for time-to-event outcomes by Chekouo,
@@ -37,4 +37,5 @@ VignetteBuilder: knitr
 Config/testthat/edition: 3
 NeedsCompilation: yes
 Config/roxygen2/version: 8.0.0
+Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2

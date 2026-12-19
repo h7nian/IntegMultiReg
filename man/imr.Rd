@@ -40,116 +40,97 @@ imr(platform_data_list = NULL, ..., formula = NULL)
 \method{imr}{imr_data}(platform_data_list, ...)
 }
 \arguments{
-\item{platform_data_list}{A list of data frames, one per platform.  Each
-data frame must contain an `id` column (the subject identifier, taken to be
+\item{platform_data_list}{An \code{\link[=imr_data]{imr_data()}} object, a formula or a list of
+data frames, one per platform. For the list interface, each
+data frame must contain an \code{id} column (the subject identifier, taken to be
 the first column); the remaining columns are finite numeric features
 measured on that platform.  Subject identifiers must be unique within each
-data frame.  The `id` column links subjects across platforms and to the
+data frame.  The \code{id} column links subjects across platforms and to the
 outcome and covariate data.}
 
 \item{...}{Additional fitting arguments passed from the formula or
-`imr_data` method to the default method. Unused arguments are rejected.}
+\code{imr_data} method to the default method. Unused arguments are rejected.}
 
 \item{formula}{A model formula. This named argument is equivalent to passing
 the formula as the first argument.
-The model always includes an intercept: `0`/`-1` and `offset()` terms are
-rejected. The identifier column is excluded when expanding `.`.}
+The model always includes an intercept: \code{0}/\code{-1} and \code{offset()} terms are
+rejected. The identifier column is excluded when expanding \code{.}.}
 
-\item{outcome}{A data frame containing an `id` column and the response.  For
-`type_outcome = "right.censored"` it must also contain the event/censoring
-time and a censoring indicator (three columns in total).  For `"binary"`
-the response must be coded 0/1 and for `"continuous"` it is a numeric
-response (two columns in total).  The `id` column must be first and unique.}
+\item{outcome}{A data frame containing an \code{id} column and the response.  For
+\code{type_outcome = "right.censored"} it must also contain the event/censoring
+time and a censoring indicator (three columns in total).  For \code{"binary"}
+the response must be coded 0/1 and for \code{"continuous"} it is a numeric
+response (two columns in total).  The \code{id} column must be first and unique.}
 
-\item{cov}{An optional data frame of clinical covariates including an `id`
+\item{cov}{An optional data frame of clinical covariates including an \code{id}
 column followed by finite numeric covariates.  Covariates are always
 included in every regression (they are not subject to selection).  Defaults
-to `NULL` (no covariates).}
+to \code{NULL} (no covariates).}
 
 \item{type_outcome}{Character string specifying the outcome type, one of
-`"right.censored"` (default), `"binary"` or `"continuous"`.}
+\code{"right.censored"} (default), \code{"binary"} or \code{"continuous"}.}
 
-\item{method}{Character string specifying the method, `"IMR"` (default) for
+\item{method}{Character string specifying the method, \code{"IMR"} (default) for
 the integrative model that shares information across subgroups via the MRF
-prior, or `"BMS"` for the non-integrative Bayesian multi-step variant that
+prior, or \code{"BMS"} for the non-integrative Bayesian multi-step variant that
 fits each subgroup independently (MRF interaction parameters set to zero).}
 
-\item{ssize}{Minimum availability subgroup size for a subgroup to be
-modelled. Subgroups with at most `ssize` subjects are dropped. Default is
-`30`.}
+\item{ssize}{Retain an availability subgroup only if its size is
+strictly greater than \code{ssize} (default \code{30}).}
 
-\item{nu}{A numeric vector of prior log-odds of inclusion, one value per
+\item{nu}{A numeric vector of MRF sparsity parameters, one value per
 platform, controlling the prior sparsity of the selected features.
-Defaults to `rep(-3, length(platform_data_list))`.}
+The default is -3 for each platform.}
 
 \item{hh}{Scale of the non-local (product moment) prior on the slab
-regression effects (default `0.087`).}
+regression effects (default \code{0.087}).}
 
 \item{h0}{pMOM prior scale for the always-included intercept and clinical
-coefficients (default `10000`), corresponding to tau_0 in the original
+coefficients (default \code{10000}), corresponding to tau_0 in the original
 paper. This is not the marginal prior variance.}
 
-\item{sig_alpha_psi}{Length-2 numeric vector with the shape and rate of the
-inverse-gamma prior on the response error variance (default
-`c(0.001, 0.001)`).  Ignored when `type_outcome = "binary"`: a probit model
-uses a highly concentrated inverse-gamma prior with shape and rate
-`100000` to approximate unit residual variance for identifiability.}
+\item{sig_alpha_psi}{Shape and rate of the inverse-gamma prior for
+the residual variance, defaulting to 0.001 each. For binary outcomes
+the sampler fixes both parameters at 100000 to concentrate the
+variance near one for probit identification.}
 
 \item{thet_alph_bet}{Length-2 numeric vector with the shape and rate of the
 gamma prior on the MRF interaction parameters theta, which borrow
-information across subgroups (default `c(40, 10)`).}
+information across subgroups (default \code{c(40, 10)}).}
 
-\item{sample_mcmc}{An integer vector `c(n_retained, n_burnin)` giving the
+\item{sample_mcmc}{An integer vector \code{c(n_retained, n_burnin)} giving the
 number of post-burn-in draws to retain and the number of burn-in
-iterations to discard.  The sampler runs `n_retained + n_burnin`
-iterations in total, so the returned `log_posterior` has
-`sum(sample_mcmc)` entries.  Default is `c(2000, 1000)`.}
+iterations to discard.  The sampler runs \code{n_retained + n_burnin}
+iterations in total, so the returned \code{log_posterior} has
+\code{sum(sample_mcmc)} entries.  Default is \code{c(2000, 1000)}.}
 
-\item{seed}{Optional integer seed for the sampler.  If `NULL` (the default) a
+\item{seed}{Optional integer seed for the sampler.  If \code{NULL} (the default) a
 seed is drawn from the current R RNG state, so a run is reproducible
-whenever [set.seed()] is called beforehand or an explicit `seed` is passed.}
+whenever \code{\link[=set.seed]{set.seed()}} is called beforehand or an explicit \code{seed} is passed.}
 
-\item{verbose}{Logical; if `TRUE`, print the sampler's progress and
-diagnostics to the console.  Defaults to `FALSE` (quiet).}
+\item{verbose}{Logical; if \code{TRUE}, print the sampler's progress and
+diagnostics to the console.  Defaults to \code{FALSE} (quiet).}
 
-\item{survival_scale}{Working response scale for right-censored outcomes.
-`"log"` (default) logs the supplied positive event/censoring times, as in
-the original AFT model. `"identity"` reproduces historical package analyses
-and does not fit a log-time AFT model. Ignored for other outcome types.}
+\item{survival_scale}{The default log scale transforms positive event
+and censoring times internally. The identity scale uses raw times.
+Applies only to right-censored outcomes.}
 
 \item{data}{A data frame used with the formula interface.}
 
 \item{platforms}{A list of platform data frames used with the formula
 interface.}
 
-\item{id}{Name of the identifier column in `data` and `platforms`.}
+\item{id}{Name of the identifier column in \code{data} and \code{platforms}.}
 }
 \value{
-An object of class `"imr"`: a list with components
-\item{gam_mean}{List (one matrix per platform) of posterior mean
-  variable-selection probabilities; rows index the subgroups containing the
-  platform and columns index the platform features.}
-\item{theta_mean}{List (one matrix per platform) of posterior mean MRF
-  interaction parameters between subgroups.}
-\item{estimate_latent_y}{List (one vector per subgroup) of posterior mean
-  latent responses, useful for censored or binary data.}
-\item{log_posterior}{Numeric vector of log-posterior values across all MCMC
-  iterations (burn-in included).}
-\item{gam_sample}{Post-burn-in MCMC samples of the selection indicators.}
-\item{theta_sample}{Post-burn-in MCMC samples of the MRF interaction
-  parameters (absent when `method = "BMS"`).}
-\item{list_hyperpara, data1, data2}{Hyper-parameters and pre-processed data
-  retained for prediction and cross-validation.}
-\item{fit_settings, input_data}{Original user controls and raw validated
-  input tables used for training-fold refitting. Formula fits also retain
-  the original formula data and training transformation metadata.}
-\item{call, type_outcome, n_platform, platform_names, feature_names,
-  covariate_names, model_bitstrings, sample_size, model_platforms,
-  platform_models, sample_mcmc, nu, method}{Run metadata used by the print,
-  summary, plot and predict methods.}
+An \code{imr} fit with training data and controls for prediction
+and cross-validation. Extract mPIP matrices with \code{\link[=inclusion_probabilities]{inclusion_probabilities()}}.
+Use \code{\link[=posterior_summary]{posterior_summary()}} to inspect selection and interactions.
+For working responses see \code{\link[=latent_responses]{latent_responses()}}. For regression
+effects see \code{\link[=posterior_draws]{posterior_draws()}}.
 }
 \description{
-`imr()` fits the integrative multi-regression (IMR) model of Chekouo et al.
+\code{imr()} fits the integrative multi-regression (IMR) model of Chekouo et al.
 (2017) by Markov chain Monte Carlo (MCMC).
 It identifies biomarkers associated with a time-to-event, binary or
 continuous outcome while borrowing information across all subjects,
@@ -161,10 +142,10 @@ variable-selection indicators together with non-local priors on the
 regression coefficients.  The sampler is implemented in C for efficiency.
 
 The arguments are grouped by the orthogonal aspect of the analysis that each
-one controls: the *data* (`platform_data_list`, `outcome`, `cov`), the
-*likelihood* (`type_outcome`), the *model* (`method`), subgroup *filtering*
-(`ssize`), the *priors* (`nu`, `hh`, `h0`, `sig_alpha_psi`, `thet_alph_bet`),
-the *computation* (`sample_mcmc`, `seed`) and the *output* (`verbose`).
+one controls: the \emph{data} (\code{platform_data_list}, \code{outcome}, \code{cov}), the
+\emph{likelihood} (\code{type_outcome}), the \emph{model} (\code{method}), subgroup \emph{filtering}
+(\code{ssize}), the \emph{priors} (\code{nu}, \code{hh}, \code{h0}, \code{sig_alpha_psi}, \code{thet_alph_bet}),
+the \emph{computation} (\code{sample_mcmc}, \code{seed}) and the \emph{output} (\code{verbose}).
 }
 \details{
 Selection updates combine local flips/swaps with subgroup blocks and
@@ -174,21 +155,36 @@ the original non-local score. These updates change finite-chain trajectories,
 not the likelihood or prior specification. Inspect multichain diagnostics
 before interpreting marginal inclusion probabilities.
 
+Formula predictors can include factors, interactions and row-wise
+transformations such as \code{I(age^2)}. Use \code{poly(age, 2)} or \code{scale(age)}
+directly as formula terms to retain their training parameters. For
+centring alone, use \code{scale(age, scale = FALSE)}. The formula interface
+rejects expressions such as \code{I(age - mean(age))} that would recompute
+a sample statistic on new subjects. Supply fixed breakpoints to \code{cut()},
+for example \code{cut(age, breaks = c(-Inf, 45, 65, Inf))}. Weighted means and
+cumulative sums also depend on other rows. Custom transformations should act
+on each row independently or retain their fitted parameters through
+\code{\link[stats:makepredictcall]{stats::makepredictcall()}}.
+
+The log MRF normalizing constant is computed by enumerating binary
+selection configurations and rescaling large weights before exponentiation.
+The cost grows exponentially with the number of retained
+availability subgroups containing a given platform. Both \code{"IMR"} and
+\code{"BMS"} support at most 30 such subgroups per platform after filtering
+by \code{ssize}.
+
 All feature and covariate data are standardized internally (mean 0, standard
 deviation 1); the centring and scaling factors are stored in the returned
-object so that [predict.imr()] can apply the same transformation to new
+object so that \code{\link[=predict.imr]{predict.imr()}} can apply the same transformation to new
 subjects.  For right-censored outcomes the latent log-survival times of
 censored subjects are imputed within the sampler; for binary outcomes a
 probit data-augmentation latent variable is sampled.
 }
 \examples{
 \donttest{
-data("simIMR", package = "IntegMultiReg")
+data("simIMR_binary", package = "IntegMultiReg")
 fit <- imr(
-  platform_data_list = simIMR$platforms,
-  outcome = simIMR$outcome,
-  cov = simIMR$covariates,
-  type_outcome = "binary",
+  simIMR_binary,
   nu = c(-4, -3, -4),
   sample_mcmc = c(200, 100),
   ssize = 5,
@@ -203,5 +199,5 @@ Approach for Multi-Platform Genomic Data: A Kidney Cancer Case Study."
 \emph{Biometrics}, \strong{73}(2), 615--624. \doi{10.1111/biom.12587}
 }
 \seealso{
-[predict.imr()], [cv_imr()], [summary.imr()], [plot.imr()]
+\code{\link[=predict.imr]{predict.imr()}}, \code{\link[=cv_imr]{cv_imr()}}, \code{\link[=summary.imr]{summary.imr()}}, \code{\link[=plot.imr]{plot.imr()}}
 }

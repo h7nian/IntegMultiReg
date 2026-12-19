@@ -9,15 +9,23 @@ vignette: >
 
 ## Selection probabilities and coefficients
 
-For a fitted `imr` object, `coef(fit)` returns marginal inclusion-probability
-matrices. Rows correspond to availability subgroups and columns to features.
-`summary(fit)` and `plot_top_features(fit)` rank features by the largest mPIP
-attained in a subgroup. This maximum is a ranking score, not the probability
-that the feature is included in at least one subgroup.
+`inclusion_probabilities(fit)` returns one matrix per platform. Each row
+represents a fitted subgroup that contains the platform, and each column
+represents a feature. An entry is the marginal posterior inclusion
+probability (mPIP) for that feature in that subgroup.
 
-For an `imr_posterior` object returned by `posterior_draws()`, `coef(post)`
-returns regression-coefficient means. `confint(post)` reports coefficient
-intervals. See the [uncertainty guide](uncertainty.html) for an executed example.
+By default, `summary(fit)` selects a feature if its mPIP exceeds 0.5 in at
+least one subgroup. Both the summary and `plot_top_features(fit)` rank
+features by their largest mPIP across subgroups. This maximum differs from
+the probability of inclusion in at least one subgroup.
+
+Use `posterior_intervals(fit, "theta")` for MRF interactions between subgroup
+pairs and `posterior_intervals(fit, "selection")` for binary selection indicators.
+
+For regression coefficients, first run `post <- posterior_draws(fit)`.
+Then `coef(post)` returns posterior means, `confint(post)` gives credible
+intervals and `vcov(post)` gives covariance matrices by subgroup. See the
+[uncertainty guide](uncertainty.html) for a worked example.
 
 ## Availability patterns
 
@@ -26,9 +34,9 @@ proteomic, metabolomic, `011` means genomic plus proteomic and `100` means
 metabolomic only. Subgroups with at most `ssize` subjects are excluded from
 fitting. Predictions require a matching subgroup retained during training.
 
-Clinical covariates are always included. They are adjustment variables rather
-than candidate molecular features. `compare_imr()` describes compatible fits;
-it does not automatically select a clinical formula or rank predictive models.
+Clinical covariates in the formula enter every model as adjustment variables.
+Use `compare_imr()` to compare compatible fits and cross-validation to
+assess predictive performance.
 
 ## What `cv_imr()` computes
 
@@ -38,16 +46,23 @@ original fit stores the data and fitting settings used to reconstruct these
 training analyses. `seed` controls the split, and optional `folds` records a
 fixed design for paired comparisons.
 
-Within each repetition, `total_cindex` summarizes pooled out-of-fold
-predictions by subgroup and overall. The metric is AUC for binary outcomes,
-MSE for continuous outcomes and Harrell's C-index for survival. `predictions`
-contains subject-level results; `n_unpredicted` records coverage after
-training-fold subgroup filtering. Each run requires `k * rounds` MCMC fits.
+For `cv <- cv_imr(fit)`, `cv_scores(cv)` pools held-out predictions within
+each round and reports scores by subgroup and overall. Use
+`cv_scores(cv, "fold_mean")` for averages of fold scores. The metric is
+AUC for binary outcomes, MSE for continuous outcomes and Harrell's C-index
+for survival outcomes.
+
+`summary(cv)` reports scores and prediction coverage. An eligible subgroup
+without predictions has zero coverage and an undefined score. Inspect
+individual predictions with `as.data.frame(cv)`, fold assignments with
+`cv_folds(cv)` and training records with `cv_audit(cv)`. Each run requires
+`k * rounds` MCMC fits.
 
 ## Diagnostics
 
 The fitted object supports the log-posterior score trace, retained theta traces
-and selection-indicator traces. For example:
+and selection-indicator traces. For a fit with multiple subgroups sharing
+the first platform, try the following plots.
 
 ```r
 plot(fit, type = "theta_trace", platform = 1, parameter = 1)
@@ -56,9 +71,9 @@ plot(fit, type = "selection_trace", platform = 1,
 ```
 
 Visual stability is only one diagnostic. Compare longer runs and different
-starting states when drawing substantive conclusions. Returned model-average
-coefficient rows are pooled and resampled outputs; their row order is not an
-MCMC trajectory.
+starting states when drawing substantive conclusions. The rows of `coefficient_draws(post)`
+are resampled across models. Use the original selection traces to assess
+mixing in the first stage.
 
 Version 0.1.5 combines local selection moves with joint feature-indicator
 updates and exchanges. Censored latent responses use truncated Student-t

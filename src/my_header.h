@@ -87,7 +87,7 @@ void sample_binary_latent_response(
 
 void sample_mrf_theta(
     int n_features, int n_models, double **theta, double **accept_theta,
-    double *mrf_normalizer, _Bool **gamma, double nu, double alpha0,
+    double *log_mrf_normalizer, _Bool **gamma, double nu, double alpha0,
     double **beta0, gsl_rng *rng);
 
 /* Model probability, likelihood and design-matrix helpers. */
@@ -116,17 +116,17 @@ void maximize_nonlocal_beta(
 
 double log_posterior(
     double *log_likelihood, _Bool ***gamma, double *nu, double ***theta,
-    double *mrf_normalizer, double alpha0, double ***beta_theta,
+    double *log_mrf_normalizer, double alpha0, double ***beta_theta,
     int n_subgroups, int n_platforms, int *n_features, int *n_platform_models);
 
-void compute_mrf_normalizer(
-    int n_models, double **theta, double nu, double *mrf_normalizer);
+void compute_log_mrf_normalizer(
+    int n_models, double **theta, double nu, double *log_mrf_normalizer);
 
 /* Prediction and cross-validation. */
 double ***infer_posterior_models(
     double **latent_y, double ***covariates, double ****features,
     int n_samples, _Bool ****gamma_sample, double *nu, double ***theta,
-    double *mrf_normalizer, double *slab_scale, double covariate_scale,
+    double *log_mrf_normalizer, double *slab_scale, double covariate_scale,
     double intercept_scale, double first_platform_scale, double alpha0,
     double alpha, double psi, int *n_features, int n_subgroups,
     int n_platforms, int *n_platform_models, int *n_model_platforms,

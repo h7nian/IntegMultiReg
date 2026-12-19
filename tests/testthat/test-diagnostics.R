@@ -30,8 +30,8 @@ test_that("posterior summaries include uncertainty for gamma and theta", {
   expect_true(nrow(out$selection$genomic) > 0L)
   expect_true(nrow(out$theta$genomic) > 0L)
   expect_output(print(out), "posterior summary")
-  ci <- confint(fit_bin, parm = "theta", level = 0.9)
-  expect_named(ci, fit_bin$platform_names)
+  ci <- posterior_intervals(fit_bin, type = "theta", level = 0.9)
+  expect_equal(ci, as.data.frame(out, type = "theta"))
 })
 
 test_that("compare_imr creates a common descriptive table", {
@@ -56,4 +56,17 @@ test_that("additional parameter trace plots run", {
                         subgroup = 1, feature = 1))
   grDevices::dev.off()
   expect_true(file.exists(file))
+})
+
+test_that("selection intervals use the lower value at an exact empirical jump", {
+  fit <- fit_demo("continuous", total = 40, burn = 10)
+  for (i in seq_along(fit$gam_sample)) {
+    fit$gam_sample[[i]][[1L]][1L, 1:3] <- as.integer(i > c(1L, 20L, 39L))
+  }
+  fit$gam_mean[[1L]][1L, 1:3] <- c(39, 20, 1) / 40
+  ci <- posterior_summary(fit, level = 0.95)$selection[[1L]]
+  expect_equal(ci$mean[1:3], c(.975, .5, .025))
+  expect_equal(ci$lower[1:3], c(0, 0, 0))
+  expect_equal(ci$median[1:3], c(1, 0, 0))
+  expect_equal(ci$upper[1:3], c(1, 1, 0))
 })

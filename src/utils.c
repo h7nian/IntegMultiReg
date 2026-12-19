@@ -16,7 +16,7 @@ static const double t4 = 0.45;
 
 /*
  * Ridge regression predictor:
- *   y_hat = X (X^T X + λI)^(-1) X^T y
+ *   y_hat = X (X^T X + lambda I)^(-1) X^T y
  *
  * Inputs:
  *   X      : pointer to double array (row-major) of size n * p
@@ -43,7 +43,7 @@ void ridge_predict_only(const double *X, const double *y,
     // XtX = X^T * X
     gsl_blas_dgemm(CblasTrans, CblasNoTrans, 1.0, &Xv.matrix, &Xv.matrix, 0.0, XtX);
 
-    // XtX + λI
+    // XtX + lambda I
     gsl_matrix_memcpy(XtX_lambdaI, XtX);
     for (int i = 0; i < p; i++) {
         double val = gsl_matrix_get(XtX_lambdaI, i, i) + lambda;
@@ -53,7 +53,7 @@ void ridge_predict_only(const double *X, const double *y,
     // Xty = X^T * y
     gsl_blas_dgemv(CblasTrans, 1.0, &Xv.matrix, &yv.vector, 0.0, Xty);
 
-    // Solve (XtX + λI) * beta = Xty
+    // Solve (XtX + lambda I) * beta = Xty
     int signum;
     gsl_permutation *perm = gsl_permutation_alloc(p);
     gsl_linalg_LU_decomp(XtX_lambdaI, perm, &signum);
@@ -449,9 +449,24 @@ double ****r_list_list_matrix_to_c(int listlength, SEXP ListListMat)
 }
 
 
-void compute_mrf_normalizer(int p, double **theta, double nu, double *mrf)
+/* The state count 2^p must fit in a positive signed 32-bit int. */
+static void check_mrf_size(int p)
 {
-    double mrfc = 0;
+    if (p < 0 || p > 30)
+        Rf_error("The MRF normalizer requires 0 to 30 retained subgroups per platform (received %d).", p);
+}
+
+/* Validate before either native entry point allocates working memory. */
+void check_mrf_platforms(SEXP platform_models)
+{
+    for (int i = 0; i < LENGTH(platform_models); i++)
+        check_mrf_size(LENGTH(VECTOR_ELT(platform_models, i)));
+}
+
+void compute_log_mrf_normalizer(int p, double **theta, double nu, double *log_mrf)
+{
+    check_mrf_size(p);
+    double sum = 0.0, shift = 0.0;
     int ss = 1 << p;
     int i, j, j1;
     int bj, bj1;
@@ -470,9 +485,19 @@ void compute_mrf_normalizer(int p, double **theta, double nu, double *mrf)
             }
             bc += pow(bj, 2) * theta[j][j];
         }
-        mrfc += exp(nu * b + bc);
+        const double log_weight = nu * b + bc;
+        if (!R_FINITE(log_weight))
+            Rf_error("Non-finite MRF log weight.");
+        /* Preserve the ordinary summation order for moderate weights.
+           Even 2^30 terms of size exp(500) fit in a double. */
+        if (log_weight - shift > 500.0)
+        {
+            sum *= exp(shift - log_weight);
+            shift = log_weight;
+        }
+        sum += exp(log_weight - shift);
     }
-    *mrf = mrfc;
+    *log_mrf = shift + log(sum);
 }
 
 void sort_descending_index(int n, double *x, int *idx)

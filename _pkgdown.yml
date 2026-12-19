@@ -34,6 +34,7 @@ reference:
     contents:
       - imr_data
       - validate_imr_data
+      - inspect_imr_data
       - as.data.frame.imr_data
   - title: Fit a model
     contents:
@@ -42,9 +43,11 @@ reference:
     contents:
       - print.imr
       - summary.imr
-      - coef.imr
+      - platform_names
+      - inclusion_probabilities
       - posterior_summary
-      - confint.imr
+      - posterior_intervals
+      - selection_draws
       - validate_imr
       - compare_imr
   - title: Plot fitted results
@@ -55,15 +58,18 @@ reference:
   - title: Predict and assess a fitted model
     contents:
       - predict.imr
+      - as.data.frame.imr_prediction
       - cv_imr
+      - cv_scores
   - title: Conditional posterior uncertainty
     contents:
       - posterior_draws
+      - coefficient_draws
       - imr_posterior_methods
       - predict.imr_posterior
   - title: Example data
     contents:
-      - simIMR
+      - simIMR_binary
       - kircIMR
   - title: Package information
     contents:

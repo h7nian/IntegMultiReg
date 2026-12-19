@@ -31,6 +31,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
                                 SEXP sample, SEXP X1test, SEXP C_test, 
                                 SEXP samplesize_test_R, SEXP max_models_R, SEXP type_outcome_R)
 {
+    check_mrf_platforms(platform_models_R);
     int protect_count = 0;
     PROTECT(h0_R);
     protect_count++;
@@ -115,10 +116,10 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
         n_model_platforms_c[i] = sizeM;
         model_platforms_c[i] = INTEGER(mPM);
     }
-    double *mrf = calloc(n_platforms, sizeof(double));
+    double *log_mrf = calloc(n_platforms, sizeof(double));
     for (int l = 0; l < n_platforms; l++)
     {
-        compute_mrf_normalizer(n_platform_models_c[l], theta[l], nu[l], &mrf[l]);
+        compute_log_mrf_normalizer(n_platform_models_c[l], theta[l], nu[l], &log_mrf[l]);
     }
     double *h = malloc(n_subgroups * sizeof(double));
     for (int i = 0; i < n_subgroups; i++)
@@ -143,7 +144,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
     int n_unique_models;
     const char likelihood_type[] = "NonLocal";
     double ***beta = infer_posterior_models(ymean, CC, XX, sample_c, gamma_sample,
-                                     nu, theta, mrf, h, h1, h0,
+                                     nu, theta, log_mrf, h, h1, h0,
                                      hg, alpha0,
                                      alpha, psi, G, n_subgroups, n_platforms,
                                      n_platform_models_c, n_model_platforms_c, model_platforms_c,
@@ -231,7 +232,7 @@ SEXP main_function_prediction_test(SEXP h0_R, SEXP hh_R, SEXP alpha_R, SEXP psi_
     free(model_platforms_c);
     free(n_model_platforms_c);
     free(h);
-    free(mrf);
+    free(log_mrf);
     /* No allocating R API calls may occur after this point: unprotect the
      * result immediately before returning it to R. */
     UNPROTECT(protect_count);

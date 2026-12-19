@@ -38,6 +38,7 @@ double mean(int n, double *x);
 double var(int n, double *x);
 
 /* Matrix and array helpers. */
+void check_mrf_platforms(SEXP platform_models);
 void mean_array_columns(int n, int n_cols, double **x, double *mean_out);
 void mean_3d_array(int n, int n_rows, int n_cols,
                    double (*x)[n_rows][n_cols],

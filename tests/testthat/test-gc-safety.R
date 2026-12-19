@@ -13,5 +13,5 @@ test_that("native return objects survive frequent garbage collection", {
   result <- exercise()
   expect_true(validate_imr(result$fit))
   expect_true(all(is.finite(result$predictions[[1L]]$predict)))
-  expect_true(all(is.finite(result$cv$total_cindex)))
+  expect_true(all(is.finite(result$cv$pooled)))
 })

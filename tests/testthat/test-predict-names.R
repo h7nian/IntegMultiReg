@@ -13,38 +13,38 @@ test_that("named prediction lists follow training names in any order", {
 })
 
 test_that("named prediction subsets use their actual platform indices", {
-  genomic <- simIMR$platforms$genomic[121:140, ]
-  metabolomic <- simIMR$platforms$metabolomic[1:20, ]
+  genomic <- simIMR_binary$platforms$genomic[121:140, ]
+  metabolomic <- simIMR_binary$platforms$metabolomic[1:20, ]
   expected <- predict(fit_bin, list(genomic, metabolomic),
-    platform_names = c("1", "3"), covariates = simIMR$covariates)
+    platform_names = c("1", "3"), covariates = simIMR_binary$covariates)
   actual <- predict(fit_bin, list(metabolomic = metabolomic, genomic = genomic),
-    covariates = simIMR$covariates)
+    covariates = simIMR_binary$covariates)
   expect_identical(actual, expected)
   expect_identical(actual[["model:101"]]$id, genomic$id)
   expect_equal(sum(vapply(actual, nrow, 0L)), 20L)
 })
 
 test_that("named prediction lists require complete unique training names", {
-  genomic <- simIMR$platforms$genomic[1:10, ]
-  proteomic <- simIMR$platforms$proteomic[1:10, ]
+  genomic <- simIMR_binary$platforms$genomic[1:10, ]
+  proteomic <- simIMR_binary$platforms$proteomic[1:10, ]
   known <- "genomic, proteomic, metabolomic"
   expect_error(predict(fit_bin, list(unknown = genomic),
-    covariates = simIMR$covariates), known)
+    covariates = simIMR_binary$covariates), known)
   expect_error(predict(fit_bin, list(genomic = genomic, proteomic),
-    covariates = simIMR$covariates), known)
+    covariates = simIMR_binary$covariates), known)
   expect_error(predict(fit_bin, list(genomic = genomic, genomic = proteomic),
-    covariates = simIMR$covariates), known)
+    covariates = simIMR_binary$covariates), known)
   missing <- list(genomic, proteomic)
   names(missing) <- c("genomic", NA_character_)
   expect_error(predict(fit_bin, missing,
-    covariates = simIMR$covariates), known)
+    covariates = simIMR_binary$covariates), known)
 })
 
 test_that("explicit platform indices take precedence over prediction list names", {
-  genomic <- simIMR$platforms$genomic[1:10, ]
-  proteomic <- simIMR$platforms$proteomic[1:10, ]
+  genomic <- simIMR_binary$platforms$genomic[1:10, ]
+  proteomic <- simIMR_binary$platforms$proteomic[1:10, ]
   expected <- predict(fit_bin, list(genomic, proteomic),
-    covariates = simIMR$covariates)
+    covariates = simIMR_binary$covariates)
   expect_identical(predict(fit_bin, list(arbitrary = genomic, labels = proteomic),
-    platform_names = c("1", "2"), covariates = simIMR$covariates), expected)
+    platform_names = c("1", "2"), covariates = simIMR_binary$covariates), expected)
 })

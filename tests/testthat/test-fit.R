@@ -17,7 +17,7 @@ test_that("subgroup structure matches the simulated availability patterns", {
 })
 
 test_that("inclusion probabilities are valid and dimensions are right", {
-  mp <- coef(fit_bin)
+  mp <- inclusion_probabilities(fit_bin)
   expect_equal(names(mp), c("genomic", "proteomic", "metabolomic"))
   expect_equal(ncol(mp$genomic), 20L)
   expect_equal(ncol(mp$proteomic), 10L)
@@ -42,7 +42,7 @@ test_that("results are reproducible for a fixed seed", {
 
 test_that("seed = NULL follows the ambient RNG (set.seed reproducibility)", {
   run <- function() {
-    imr(simIMR$platforms, simIMR$outcome.binary, cov = simIMR$covariates,
+    imr(simIMR_binary$platforms, simIMR_binary$outcome, cov = simIMR_binary$covariates,
         type_outcome = "binary", nu = c(-4, -3, -4),
         sample_mcmc = c(120, 60), ssize = 30, seed = NULL)
   }
@@ -54,7 +54,7 @@ test_that("seed = NULL follows the ambient RNG (set.seed reproducibility)", {
 test_that("the model recovers planted signal above null features", {
   # deterministic given the seed; use a moderate run
   fit <- fit_demo("continuous", total = 800, burn = 300, seed = 5)
-  mp <- coef(fit)
+  mp <- inclusion_probabilities(fit)
   # genomic truth = G01,G02,G03; compare best true vs best null feature
   true_max <- max(apply(mp$genomic[, 1:3, drop = FALSE], 2, max))
   null_max <- max(apply(mp$genomic[, 8:20, drop = FALSE], 2, max))
@@ -65,7 +65,7 @@ test_that("the model recovers planted signal above null features", {
 
 test_that("BMS fits keep theta fixed at zero and return empty theta samples", {
   fit <- imr(
-    simIMR$platforms, simIMR$outcome.binary, cov = simIMR$covariates,
+    simIMR_binary$platforms, simIMR_binary$outcome, cov = simIMR_binary$covariates,
     type_outcome = "binary", method = "BMS", nu = c(-4, -3, -4),
     sample_mcmc = c(80, 40), ssize = 30, seed = 16
   )
@@ -91,4 +91,14 @@ test_that("single-subgroup fits handle zero-column theta samples", {
   expect_equal(fit$model_bitstrings, "11")
   expect_equal(dim(fit$theta_sample[[1]]), c(12L, 0L))
   expect_equal(dim(fit$theta_sample[[2]]), c(12L, 0L))
+})
+
+test_that("large finite MRF weights give finite fits and predictions", {
+  set.seed(1)
+  x <- data.frame(id = 1:48, feat = rnorm(48))
+  y <- data.frame(id = x$id, y = rnorm(48))
+  fit <- imr(list(A = x, B = x[1:15, ]), y, type_outcome = "continuous",
+             nu = c(400, -3), sample_mcmc = c(40, 20), ssize = 1, seed = 1)
+  expect_true(validate_imr(fit))
+  expect_true(all(is.finite(as.data.frame(predict(fit))$predict)))
 })

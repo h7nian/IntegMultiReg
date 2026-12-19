@@ -17,22 +17,19 @@
 #' @param type_outcome Optional outcome type: `"binary"`, `"continuous"` or
 #'   `"right.censored"`. It is required when `outcome` is supplied.
 #' @param id Name of the subject-identifier column in every supplied data frame.
+#'   Factor identifiers are converted to their character labels before matching.
 #'
-#' @return An object of class `"imr_data"` with components `platforms`,
-#'   `outcome`, `covariates`, `type_outcome`, `id`, `availability` and
-#'   `subgroup_sizes`, `n_platform_subjects` and `excluded_ids`. Availability
-#'   summaries include only subjects with all required outcome/covariate rows.
+#' @return An `imr_data` object with aligned input tables and availability
+#'   metadata. Its summary covers subjects with all required rows.
+#'   Use [model_inputs()] for individual tables and `as.data.frame()`
+#'   for subject-level availability.
 #' @export
 #'
 #' @examples
-#' data("simIMR", package = "IntegMultiReg")
-#' dat <- imr_data(
-#'   platforms = simIMR$platforms,
-#'   outcome = simIMR$outcome.binary,
-#'   covariates = simIMR$covariates,
-#'   type_outcome = "binary"
-#' )
-#' dat
+#' summary(simIMR_binary)
+#' x <- data.frame(id = 1:3, protein = c(1, 3, 2))
+#' y <- data.frame(id = 1:3, event = c(1, 0, 0))
+#' imr_data(list(assay = x), y, type_outcome = "binary")
 imr_data <- function(platforms, outcome = NULL, covariates = NULL,
                      type_outcome = NULL, id = "id") {
   if (!is.character(id) || length(id) != 1L || is.na(id) || !nzchar(id)) {
@@ -50,6 +47,10 @@ imr_data <- function(platforms, outcome = NULL, covariates = NULL,
     if (anyDuplicated(platform_names)) {
       .imr_abort("Platform names must be unique after unnamed elements are labelled.")
     }
+  }
+  if (any(platform_names %in% c("id", "subgroup")) ||
+      any(!nzchar(trimws(platform_names)))) {
+    .imr_abort("Platform names must be non-blank and distinct from id and subgroup.")
   }
   platforms <- lapply(seq_along(platforms), function(i) {
     .imr_standardize_id_frame(
@@ -82,7 +83,7 @@ imr_data <- function(platforms, outcome = NULL, covariates = NULL,
     )
   }
 
-  platform_ids <- unique(unlist(lapply(platforms, `[[`, "id"), use.names = FALSE))
+  platform_ids <- .imr_platform_ids(platforms)
   all_ids <- platform_ids
   if (!is.null(outcome)) all_ids <- intersect(all_ids, outcome$id)
   if (!is.null(covariates)) all_ids <- intersect(all_ids, covariates$id)
@@ -142,6 +143,8 @@ validate_imr_data <- function(x) {
     .imr_abort("`x$platforms` must be a non-empty list.")
   }
   if (is.null(names(x$platforms)) || any(!nzchar(names(x$platforms))) ||
+      anyNA(names(x$platforms)) || any(!nzchar(trimws(names(x$platforms)))) ||
+      any(names(x$platforms) %in% c("id", "subgroup")) ||
       anyDuplicated(names(x$platforms))) {
     .imr_abort("`x$platforms` must have complete, unique names.")
   }
@@ -149,6 +152,10 @@ validate_imr_data <- function(x) {
     arg <- sprintf("x$platforms[[%d]]", i)
     .imr_check_id_frame(x$platforms[[i]], arg)
     .imr_check_numeric_columns(x$platforms[[i]], arg)
+  }
+  if (!is.null(x$type_outcome) && (length(x$type_outcome) != 1L ||
+      !x$type_outcome %in% c("binary", "continuous", "right.censored"))) {
+    .imr_abort("Unknown `type_outcome`.")
   }
   if (!is.null(x$outcome)) {
     .imr_check_id_frame(x$outcome, "x$outcome")
@@ -162,7 +169,7 @@ validate_imr_data <- function(x) {
       !all(c("id", "subgroup") %in% names(x$availability))) {
     .imr_abort("`x$availability` is not a valid availability table.")
   }
-  platform_ids <- unique(unlist(lapply(x$platforms, `[[`, "id"), use.names = FALSE))
+  platform_ids <- .imr_platform_ids(x$platforms)
   all_ids <- platform_ids
   if (!is.null(x$outcome)) all_ids <- intersect(all_ids, x$outcome$id)
   if (!is.null(x$covariates)) all_ids <- intersect(all_ids, x$covariates$id)
@@ -197,6 +204,13 @@ as.data.frame.imr_data <- function(x, row.names = NULL, optional = FALSE, ...) {
   x$availability
 }
 
+#' Inspect IMR data
+#'
+#' @param x,object A validated data object or its summary for printing.
+#' @param ... Additional arguments reserved for methods.
+#' @return A summary of platform dimensions, eligibility, outcome and subgroup
+#'   counts. Print methods return their input invisibly.
+#' @name inspect_imr_data
 #' @export
 print.imr_data <- function(x, ...) {
   validate_imr_data(x)
@@ -227,6 +241,7 @@ print.imr_data <- function(x, ...) {
   invisible(x)
 }
 
+#' @rdname inspect_imr_data
 #' @export
 summary.imr_data <- function(object, ...) {
   validate_imr_data(object)
@@ -238,7 +253,9 @@ summary.imr_data <- function(object, ...) {
     n_platform_subjects = object$n_platform_subjects,
     n_excluded = length(object$excluded_ids),
     n_platforms = length(object$platforms),
+    platform_counts = vapply(object$platforms, nrow, integer(1)),
     feature_counts = feature_counts,
+    n_covariates = if (is.null(object$covariates)) 0L else ncol(object$covariates) - 1L,
     subgroup_sizes = object$subgroup_sizes,
     has_outcome = !is.null(object$outcome),
     has_covariates = !is.null(object$covariates),
@@ -248,12 +265,14 @@ summary.imr_data <- function(object, ...) {
   out
 }
 
+#' @rdname inspect_imr_data
 #' @export
 print.summary.imr_data <- function(x, ...) {
   cat("IMR data summary\n")
-  cat(sprintf("  Subjects: %d; platforms: %d\n", x$n_subjects, x$n_platforms))
-  cat("  Features per platform:\n")
-  print(x$feature_counts)
+  cat(sprintf("  Eligible subjects: %d of %d\n", x$n_subjects, x$n_platform_subjects))
+  cat("  Outcome:", if (x$has_outcome) x$type_outcome else "not supplied",
+      "  Covariates:", x$n_covariates, "\n")
+  print(data.frame(subjects = x$platform_counts, features = x$feature_counts))
   cat("  Availability subgroups:\n")
   print(x$subgroup_sizes)
   invisible(x)
@@ -265,6 +284,10 @@ print.summary.imr_data <- function(x, ...) {
   if (!is.data.frame(x)) {
     .imr_abort(sprintf("`%s` must be a data frame.", arg))
   }
+  .imr_check_columns(x, arg)
+  if (id != "id" && "id" %in% names(x)) {
+    .imr_abort("The identifier would conflict with an existing id column.")
+  }
   if (!id %in% names(x)) {
     if (identical(id, "id")) {
       .imr_abort(sprintf("`%s` must have `id` as its first column.", arg))
@@ -273,6 +296,7 @@ print.summary.imr_data <- function(x, ...) {
   }
   x <- x[, c(id, setdiff(names(x), id)), drop = FALSE]
   names(x)[1L] <- "id"
+  if (is.factor(x$id)) x$id <- as.character(x$id)
   .imr_check_id_frame(x, arg, require_features = require_features)
   .imr_check_numeric_columns(x, arg)
   x

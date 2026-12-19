@@ -3,33 +3,48 @@
 \name{imr_posterior_methods}
 \alias{imr_posterior_methods}
 \alias{summary.imr_posterior}
+\alias{as.data.frame.summary.imr_posterior}
+\alias{print.summary.imr_posterior}
 \alias{confint.imr_posterior}
 \alias{coef.imr_posterior}
+\alias{vcov.imr_posterior}
 \alias{print.imr_posterior}
 \title{Summarize Regression Posterior Draws}
 \usage{
 \method{summary}{imr_posterior}(object, level = 0.95, ...)
 
-\method{confint}{imr_posterior}(object, parm = "coefficients", level = 0.95, ...)
+\method{as.data.frame}{summary.imr_posterior}(x, row.names = NULL, optional = FALSE, ...)
 
-\method{coef}{imr_posterior}(object, ...)
+\method{print}{summary.imr_posterior}(x, ...)
+
+\method{confint}{imr_posterior}(object, parm = NULL, level = 0.95, subgroup = NULL, ...)
+
+\method{coef}{imr_posterior}(object, subgroup = NULL, ...)
+
+\method{vcov}{imr_posterior}(object, subgroup = NULL, ...)
 
 \method{print}{imr_posterior}(x, ...)
 }
 \arguments{
-\item{object, x}{An `imr_posterior` object returned by [posterior_draws()].}
+\item{object, x}{An \code{imr_posterior} object returned by \code{\link[=posterior_draws]{posterior_draws()}}.}
 
 \item{level}{Equal-tail credible level, between zero and one.}
 
 \item{...}{Unused.}
 
-\item{parm}{Currently only `"coefficients"`.}
+\item{row.names, optional}{Reserved data frame arguments.}
+
+\item{parm}{Optional coefficient names or positive column indices.}
+
+\item{subgroup}{Optional subgroup bitstring or index. Omit for a named list.}
 }
 \value{
-`summary()` and `confint()` return coefficient tables by subgroup.
-  `coef()` returns posterior mean coefficient vectors. `print()` returns
-  its argument invisibly. Effects are on subgroup-standardized predictor
-  scales. Intervals include zero-mass from inactive selection models.
+summary() returns coefficient tables by subgroup. Convert the summary
+to a single table with as.data.frame(). confint() returns lower and upper
+credible limits. vcov() gives the empirical posterior covariance matrix.
+\code{coef()} returns posterior mean coefficient vectors. \code{print()} returns
+its argument invisibly. Effects are on subgroup-standardized predictor
+scales. Intervals include zero-mass from inactive selection models.
 }
 \description{
 Summarize Regression Posterior Draws

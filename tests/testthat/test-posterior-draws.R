@@ -34,7 +34,12 @@ test_that("coefficient draws preserve zero selection mass and caller RNG", {
                            conditional_draws = 50, seed = 13)
   expect_identical(d, again)
   expect_named(summary(d)[[1]], c("term", "mean", "sd", "lower", "median", "upper", "probability_nonzero"))
-  expect_equal(confint(d), summary(d))
+  expect_equal(unname(confint(d)[[1]]),
+               unname(as.matrix(summary(d)[[1]][c("lower", "upper")])))
+  expect_equal(vcov(d, subgroup = 1), cov(coefficient_draws(d, 1)))
+  expect_equal(confint(d, parm = 1, subgroup = 1), confint(d)[[1]][1,,drop = FALSE])
+  expect_identical(names(coef(d)[[1]]), rownames(vcov(d)[[1]]))
+  expect_equal(nrow(as.data.frame(summary(d))), sum(lengths(coef(d))))
   expect_equal(coef(d)[[1]], colMeans(d$beta[[1]]))
   expect_output(print(d), "coefficient posterior")
   expect_error(posterior_draws(f, chains = 1), "chains")
@@ -73,10 +78,53 @@ test_that("binary and survival posterior predictions use their response scales",
       expect_true(all(p[[1]]$upper <= 1))
       r <- predict(d, new, type = "response")
       expect_true(all(r[[1]]$lower %in% c(0, 1)))
+      expect_true(all(r[[1]]$upper %in% c(0, 1)))
     } else {
       f$response_scale <- NULL
       expect_error(posterior_draws(f), "Refit")
     }
+  }
+})
+
+test_that("binary response intervals invert the empirical CDF at both tails", {
+  d <- small_posterior(posterior_fixture("binary"), draws = 1000, burnin = 40,
+                       conditional_draws = 40, seed = 18)
+  new <- list(assay = data.frame(id = 17, x = 0))
+  d$variance[[1]][] <- 1
+  d$beta[[1]][, 2] <- 0
+  # Probit probabilities of exactly 0 and 1 give known counts without RNG noise.
+  check <- function(zeros, level, expected) {
+    d$beta[[1]][, 1] <- ifelse(seq_len(1000) <= zeros, -50, 50)
+    r <- as.data.frame(predict(d, new, type = "response", level = level))
+    expect_equal(c(r$lower, r$upper), expected)
+    expect_equal(r$predict, (1000 - zeros) / 1000)
+  }
+  check(24, .95, c(1, 1))
+  check(25, .95, c(0, 1))
+  check(974, .95, c(0, 1))
+  check(975, .95, c(0, 0))
+  check(50, .90, c(0, 1))
+  check(950, .90, c(0, 0))
+
+  d$beta[[1]][, 1] <- seq(-2, 2, length.out = 1000)
+  prob <- pnorm(d$beta[[1]][, 1])
+  r <- as.data.frame(predict(d, new, type = "mean"))
+  expect_equal(r$predict, mean(prob))
+  expect_equal(c(r$lower, r$upper), quantile(prob, c(.025, .975), names = FALSE))
+})
+
+test_that("continuous and survival response intervals retain interpolated quantiles", {
+  new <- list(assay = data.frame(id = 17, x = 0))
+  for (type in c("continuous", "right.censored")) {
+    d <- small_posterior(posterior_fixture(type), draws = 80, burnin = 80,
+                         conditional_draws = 40, seed = 18)
+    d$beta[[1]][, 2] <- 0
+    set.seed(12)
+    y <- d$beta[[1]][, 1] + rnorm(80) * sqrt(d$variance[[1]])
+    if (type == "right.censored") y <- exp(y)
+    r <- as.data.frame(predict(d, new, type = "response", seed = 12))
+    expect_equal(r$predict, if (type == "right.censored") median(y) else mean(y))
+    expect_equal(c(r$lower, r$upper), quantile(y, c(.025, .975), names = FALSE))
   }
 })
 

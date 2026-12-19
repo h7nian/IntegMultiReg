@@ -17,8 +17,7 @@
 #'   to values derived from this multiplier (default `1`).
 #' @param cex_names Feature-label size multiplier. If `NULL`, a plot-specific
 #'   default derived from `base_cex` is used.
-#' @param cex_axis Axis-label size multiplier. If `NULL`, a plot-specific
-#'   default derived from `base_cex` is used.
+#' @param cex_axis Axis-label size multiplier derived from `base_cex` by default.
 #' @param cex_lab Axis-title size multiplier. If `NULL`, a plot-specific
 #'   default derived from `base_cex` is used.
 #' @param cex_main Main-title size multiplier. If `NULL`, a plot-specific
@@ -37,8 +36,7 @@
 #' @param legend Logical; should the platform legend be drawn (default `TRUE`)?
 #' @param xlim Numeric vector of length two giving the horizontal axis limits
 #'   (default `c(0, 1)`).
-#' @param mar,mgp Optional graphical margin and axis-title placement vectors
-#'   passed to [graphics::par()] for finer layout control.
+#' @param mar,mgp Margins and axis spacing passed to [graphics::par()].
 #' @param ... Further graphical parameters passed to [graphics::barplot()].
 #'
 #' @return Invisibly, a data frame of the displayed features with columns
@@ -49,10 +47,9 @@
 #' @seealso [imr()], [plot.imr()], [plot_subgroup_sizes()]
 #' @examples
 #' \donttest{
-#' data("simIMR", package = "IntegMultiReg")
+#' data("simIMR_binary", package = "IntegMultiReg")
 #' fit <- imr(
-#'   platform_data_list = simIMR$platforms, outcome = simIMR$outcome,
-#'   cov = simIMR$covariates, type_outcome = "binary",
+#'   simIMR_binary,
 #'   nu = c(-4, -3, -4), sample_mcmc = c(200, 100), ssize = 5, seed = 1
 #' )
 #' plot_top_features(fit, top = 8)
@@ -97,13 +94,12 @@ plot_top_features <- function(object, top = 10, base_cex = 1,
   for (l in seq_len(object$n_platform)) {
     m <- .imr_mpip(object, l)
     if (nrow(m) == 0 || ncol(m) == 0) next
-    maxp <- apply(m, 2, max)
-    sg <- rownames(m)[apply(m, 2, which.max)]
+    peak <- .imr_peak(m)
     rows[[l]] <- data.frame(
       platform = object$platform_names[l],
       feature = colnames(m),
-      mpip = as.numeric(maxp),
-      subgroup = sg,
+      mpip = as.numeric(peak$value),
+      subgroup = peak$group,
       stringsAsFactors = FALSE
     )
   }
@@ -177,8 +173,7 @@ plot_top_features <- function(object, top = 10, base_cex = 1,
 #' @param object A fitted object of class `"imr"` returned by [imr()].
 #' @param base_cex Overall text-size multiplier. The `cex_*` arguments default
 #'   to values derived from this multiplier (default `1`).
-#' @param cex_axis Axis-label size multiplier. If `NULL`, a plot-specific
-#'   default derived from `base_cex` is used.
+#' @param cex_axis Axis-label size multiplier derived from `base_cex` by default.
 #' @param cex_lab Axis-title size multiplier. If `NULL`, a plot-specific
 #'   default derived from `base_cex` is used.
 #' @param cex_main Main-title size multiplier. If `NULL`, a plot-specific
@@ -193,18 +188,16 @@ plot_top_features <- function(object, top = 10, base_cex = 1,
 #'   (default `TRUE`)?
 #' @param ylim Optional numeric vector of length two giving the vertical axis
 #'   limits. If `NULL`, limits are chosen from the subgroup sizes.
-#' @param mar,mgp Optional graphical margin and axis-title placement vectors
-#'   passed to [graphics::par()] for finer layout control.
+#' @param mar,mgp Margins and axis spacing passed to [graphics::par()].
 #' @param ... Further graphical parameters passed to [graphics::barplot()].
 #'
 #' @return Invisibly, the named integer vector of subgroup sizes.
 #' @seealso [imr()], [plot.imr()], [plot_top_features()]
 #' @examples
 #' \donttest{
-#' data("simIMR", package = "IntegMultiReg")
+#' data("simIMR_binary", package = "IntegMultiReg")
 #' fit <- imr(
-#'   platform_data_list = simIMR$platforms, outcome = simIMR$outcome,
-#'   cov = simIMR$covariates, type_outcome = "binary",
+#'   simIMR_binary,
 #'   nu = c(-4, -3, -4), sample_mcmc = c(200, 100), ssize = 5, seed = 1
 #' )
 #' plot_subgroup_sizes(fit)

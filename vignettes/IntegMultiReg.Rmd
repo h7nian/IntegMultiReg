@@ -25,10 +25,8 @@ set.seed(1)
 
 `IntegMultiReg` implements the *integrative multi-regression* (IMR) model of
 Chekouo, Stingo, Doecke and Do (2017) and extends it from time-to-event
-outcomes to continuous (Gaussian) and binary (probit) outcomes.  The central
-idea is to integrate **all** available subjects across several molecular
-platforms, even when many subjects are measured on only a subset of the
-platforms.
+outcomes to continuous (Gaussian) and binary (probit) outcomes.  Each subject can contribute through the subgroup
+defined by their observed platforms, provided it meets the sample size threshold.
 
 Given $K$ platforms, subjects are partitioned into the $2^K-1$ non-empty
 **availability subgroups** of a $K$-set Venn diagram.  One regression model is
@@ -43,15 +41,15 @@ through
 
 ```{r load}
 library(IntegMultiReg)
-data("simIMR", package = "IntegMultiReg")
-sapply(simIMR$platforms, dim)
+data("simIMR_binary", "simIMR_continuous", "simIMR_survival")
+summary(simIMR_binary)
 ```
 
-The bundled `simIMR` data set has three platforms (`genomic`, `proteomic`,
+The three simulated imr_data objects share three platforms (`genomic`, `proteomic`,
 `metabolomic`) measured on overlapping but partially missing sets of subjects,
 clinical covariates for everyone, and three outcome types generated from the
 same latent signal.  The truly associated features are recorded in
-`simIMR$truth`.
+`model_inputs(simIMR_binary, "truth")`.
 
 # Real TCGA-KIRC example
 
@@ -66,8 +64,7 @@ participant re-identification or linkage to external resources.
 
 ```{r load-kirc}
 data("kircIMR", package = "IntegMultiReg")
-sapply(kircIMR$platforms, dim)
-kircIMR$model_subgroup_sizes
+summary(kircIMR)
 ```
 
 The original Biometrics analysis used a much larger screened panel
@@ -78,10 +75,7 @@ structure.  A short survival fit follows the same call pattern:
 
 ```{r kirc-fit, eval = FALSE}
 kirc_fit <- imr(
-  platform_data_list = kircIMR$platforms,
-  outcome            = kircIMR$outcome.survival,
-  cov                = kircIMR$covariates,
-  type_outcome       = "right.censored",
+  kircIMR,
   nu                 = c(-4, -3, -4),
   thet_alph_bet       = c(40, 40),
   sample_mcmc        = c(16000, 4000),
@@ -102,10 +96,7 @@ rate=40) interaction prior; the package default remains `c(40, 10)`.
 
 ```{r fit}
 fit <- imr(
-  platform_data_list = simIMR$platforms,
-  outcome            = simIMR$outcome.binary,
-  cov                = simIMR$covariates,
-  type_outcome       = "binary",
+  simIMR_binary,
   nu                 = c(-4, -3, -4),
   thet_alph_bet       = c(40, 40),
   sample_mcmc        = c(1500, 500),
@@ -134,7 +125,7 @@ inclusion probability (mPIP) exceeds a threshold.
 summary(fit, threshold = 0.5)
 ```
 
-The posterior inclusion probabilities themselves are available through `coef()`
+The posterior inclusion probabilities themselves are available through `inclusion_probabilities()`
 (a list of subgroup $\times$ feature matrices) and can be visualised either as
 per-platform heatmaps or as a single ranked bar chart of the most strongly
 supported features across all platforms.
@@ -164,11 +155,11 @@ training, `platform_names` can be omitted.  Binary outcomes are returned on the
 probability scale.
 
 ```{r predict}
-new_x <- simIMR$platforms$genomic[1:20, ]
-new_p <- simIMR$platforms$proteomic[1:20, ]
-pred <- predict(fit, newdata = list(new_x, new_p),
-                covariates = simIMR$covariates)
-head(pred[["model:011"]])
+identical(predict(fit), fitted(fit))
+new_data <- imr_data(lapply(model_inputs(simIMR_binary)[1:2], head, 20),
+                     covariates = model_inputs(simIMR_binary, "covariates"))
+pred <- predict(fit, newdata = new_data)
+head(as.data.frame(pred))
 ```
 
 # Assessing predictive performance
@@ -180,15 +171,14 @@ AUC, Harrell's concordance index or MSE is calculated from pooled out-of-fold
 predictions per repetition. The cost is `k * rounds` full MCMC fits, using the
 original fitting controls. Fit a separate `method = "BMS"` object for comparison.
 
-Report `n_unpredicted` alongside accuracy: a subgroup can pass `ssize` in the
-full fit but fail it inside a training fold. Its held-out subjects remain in
-`predictions` with `NA` predictions. Undefined fold metrics also remain `NA`.
-Fits made with <= 0.1.3 must be refitted; old CV scores require recomputation.
+Check coverage with summary(cv). A subgroup can pass `ssize` in the full fit
+but fall below the threshold in a training fold. The held-out rows remain
+in `as.data.frame(cv)` with missing predictions. Use `cv_scores(cv)` for
+the pooled scores in each repetition.
 
 ```{r cv}
 cv <- cv_imr(fit, k = 5, rounds = 1, seed = 41)
-attr(cv, "metric")
-round(colMeans(cv$total_cindex), 3)
+summary(cv)
 ```
 
 # Other outcome types
@@ -199,15 +189,13 @@ The same interface handles continuous and right-censored outcomes; only
 ```{r other-types, eval = FALSE}
 # continuous (Gaussian) outcome
 fit_c <- imr(
-  simIMR$platforms, simIMR$outcome.continuous, cov = simIMR$covariates,
-  type_outcome = "continuous", nu = c(-4, -3, -4),
+  simIMR_continuous, nu = c(-4, -3, -4),
   thet_alph_bet = c(40, 40),
   sample_mcmc = c(1500, 500), ssize = 30, seed = 1)
 
 # right-censored survival outcome
 fit_s <- imr(
-  simIMR$platforms, simIMR$outcome.survival, cov = simIMR$covariates,
-  type_outcome = "right.censored", nu = c(-4, -3, -4),
+  simIMR_survival, nu = c(-4, -3, -4),
   thet_alph_bet = c(40, 40),
   sample_mcmc = c(1500, 500), ssize = 30, seed = 1)
 ```

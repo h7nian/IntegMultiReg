@@ -18,7 +18,8 @@
 #' (`ssize`), the *priors* (`nu`, `hh`, `h0`, `sig_alpha_psi`, `thet_alph_bet`),
 #' the *computation* (`sample_mcmc`, `seed`) and the *output* (`verbose`).
 #'
-#' @param platform_data_list A list of data frames, one per platform.  Each
+#' @param platform_data_list An [imr_data()] object, a formula or a list of
+#'   data frames, one per platform. For the list interface, each
 #'   data frame must contain an `id` column (the subject identifier, taken to be
 #'   the first column); the remaining columns are finite numeric features
 #'   measured on that platform.  Subject identifiers must be unique within each
@@ -39,22 +40,20 @@
 #'   the integrative model that shares information across subgroups via the MRF
 #'   prior, or `"BMS"` for the non-integrative Bayesian multi-step variant that
 #'   fits each subgroup independently (MRF interaction parameters set to zero).
-#' @param ssize Minimum availability subgroup size for a subgroup to be
-#'   modelled. Subgroups with at most `ssize` subjects are dropped. Default is
-#'   `30`.
-#' @param nu A numeric vector of prior log-odds of inclusion, one value per
+#' @param ssize Retain an availability subgroup only if its size is
+#'   strictly greater than `ssize` (default `30`).
+#' @param nu A numeric vector of MRF sparsity parameters, one value per
 #'   platform, controlling the prior sparsity of the selected features.
-#'   Defaults to `rep(-3, length(platform_data_list))`.
+#'   The default is -3 for each platform.
 #' @param hh Scale of the non-local (product moment) prior on the slab
 #'   regression effects (default `0.087`).
 #' @param h0 pMOM prior scale for the always-included intercept and clinical
 #'   coefficients (default `10000`), corresponding to tau_0 in the original
 #'   paper. This is not the marginal prior variance.
-#' @param sig_alpha_psi Length-2 numeric vector with the shape and rate of the
-#'   inverse-gamma prior on the response error variance (default
-#'   `c(0.001, 0.001)`).  Ignored when `type_outcome = "binary"`: a probit model
-#'   uses a highly concentrated inverse-gamma prior with shape and rate
-#'   `100000` to approximate unit residual variance for identifiability.
+#' @param sig_alpha_psi Shape and rate of the inverse-gamma prior for
+#'   the residual variance, defaulting to 0.001 each. For binary outcomes
+#'   the sampler fixes both parameters at 100000 to concentrate the
+#'   variance near one for probit identification.
 #' @param thet_alph_bet Length-2 numeric vector with the shape and rate of the
 #'   gamma prior on the MRF interaction parameters theta, which borrow
 #'   information across subgroups (default `c(40, 10)`).
@@ -68,10 +67,9 @@
 #'   whenever [set.seed()] is called beforehand or an explicit `seed` is passed.
 #' @param verbose Logical; if `TRUE`, print the sampler's progress and
 #'   diagnostics to the console.  Defaults to `FALSE` (quiet).
-#' @param survival_scale Working response scale for right-censored outcomes.
-#'   `"log"` (default) logs the supplied positive event/censoring times, as in
-#'   the original AFT model. `"identity"` reproduces historical package analyses
-#'   and does not fit a log-time AFT model. Ignored for other outcome types.
+#' @param survival_scale The default log scale transforms positive event
+#'   and censoring times internally. The identity scale uses raw times.
+#'   Applies only to right-censored outcomes.
 #' @param ... Additional fitting arguments passed from the formula or
 #'   `imr_data` method to the default method. Unused arguments are rejected.
 #'
@@ -83,6 +81,24 @@
 #' not the likelihood or prior specification. Inspect multichain diagnostics
 #' before interpreting marginal inclusion probabilities.
 #'
+#' Formula predictors can include factors, interactions and row-wise
+#' transformations such as `I(age^2)`. Use `poly(age, 2)` or `scale(age)`
+#' directly as formula terms to retain their training parameters. For
+#' centring alone, use `scale(age, scale = FALSE)`. The formula interface
+#' rejects expressions such as `I(age - mean(age))` that would recompute
+#' a sample statistic on new subjects. Supply fixed breakpoints to `cut()`,
+#' for example `cut(age, breaks = c(-Inf, 45, 65, Inf))`. Weighted means and
+#' cumulative sums also depend on other rows. Custom transformations should act
+#' on each row independently or retain their fitted parameters through
+#' [stats::makepredictcall()].
+#'
+#' The log MRF normalizing constant is computed by enumerating binary
+#' selection configurations and rescaling large weights before exponentiation.
+#' The cost grows exponentially with the number of retained
+#' availability subgroups containing a given platform. Both `"IMR"` and
+#' `"BMS"` support at most 30 such subgroups per platform after filtering
+#' by `ssize`.
+#'
 #' All feature and covariate data are standardized internally (mean 0, standard
 #' deviation 1); the centring and scaling factors are stored in the returned
 #' object so that [predict.imr()] can apply the same transformation to new
@@ -90,28 +106,11 @@
 #' censored subjects are imputed within the sampler; for binary outcomes a
 #' probit data-augmentation latent variable is sampled.
 #'
-#' @return An object of class `"imr"`: a list with components
-#' \item{gam_mean}{List (one matrix per platform) of posterior mean
-#'   variable-selection probabilities; rows index the subgroups containing the
-#'   platform and columns index the platform features.}
-#' \item{theta_mean}{List (one matrix per platform) of posterior mean MRF
-#'   interaction parameters between subgroups.}
-#' \item{estimate_latent_y}{List (one vector per subgroup) of posterior mean
-#'   latent responses, useful for censored or binary data.}
-#' \item{log_posterior}{Numeric vector of log-posterior values across all MCMC
-#'   iterations (burn-in included).}
-#' \item{gam_sample}{Post-burn-in MCMC samples of the selection indicators.}
-#' \item{theta_sample}{Post-burn-in MCMC samples of the MRF interaction
-#'   parameters (absent when `method = "BMS"`).}
-#' \item{list_hyperpara, data1, data2}{Hyper-parameters and pre-processed data
-#'   retained for prediction and cross-validation.}
-#' \item{fit_settings, input_data}{Original user controls and raw validated
-#'   input tables used for training-fold refitting. Formula fits also retain
-#'   the original formula data and training transformation metadata.}
-#' \item{call, type_outcome, n_platform, platform_names, feature_names,
-#'   covariate_names, model_bitstrings, sample_size, model_platforms,
-#'   platform_models, sample_mcmc, nu, method}{Run metadata used by the print,
-#'   summary, plot and predict methods.}
+#' @return An `imr` fit with training data and controls for prediction
+#'   and cross-validation. Extract mPIP matrices with [inclusion_probabilities()].
+#'   Use [posterior_summary()] to inspect selection and interactions.
+#'   For working responses see [latent_responses()]. For regression
+#'   effects see [posterior_draws()].
 #'
 #' @references
 #' Chekouo T, Stingo FC, Doecke JD, Do K-A (2017). "A Bayesian Integrative
@@ -122,12 +121,9 @@
 #'
 #' @examples
 #' \donttest{
-#' data("simIMR", package = "IntegMultiReg")
+#' data("simIMR_binary", package = "IntegMultiReg")
 #' fit <- imr(
-#'   platform_data_list = simIMR$platforms,
-#'   outcome = simIMR$outcome,
-#'   cov = simIMR$covariates,
-#'   type_outcome = "binary",
+#'   simIMR_binary,
 #'   nu = c(-4, -3, -4),
 #'   sample_mcmc = c(200, 100),
 #'   ssize = 5,
@@ -174,6 +170,7 @@ imr.default <- function(platform_data_list,
     .imr_abort(sprintf("Unused argument: `%s`.", names(dots)[1L]))
   }
   cl <- match.call()
+  cl[[1L]] <- quote(imr)
   type_outcome <- match.arg(type_outcome)
   survival_scale <- match.arg(survival_scale)
   method <- match.arg(method)
@@ -399,6 +396,7 @@ imr.default <- function(platform_data_list,
       function(y) (x - 1) %in% y
     ))])
   }, simplify = FALSE)
+  .imr_check_mrf_size(platform_models_c, platform_names)
 
   n_platform_c <- n_platform
   x_filtered <- dat_normalized[[3]]
@@ -443,14 +441,6 @@ imr.default <- function(platform_data_list,
     burnin = as.integer(n_burnin)
   ))
 
-  ## Guard against tiny floating-point drift in the running averages so that
-  ## the reported inclusion probabilities are exactly within [0, 1].
-  results$gam_mean <- lapply(results$gam_mean, function(m) {
-    m[m > 1] <- 1
-    m[m < 0] <- 0
-    m
-  })
-
   results$list_hyperpara <- c(
     h0_c, hh_c, alpha_c, psi_c, alpha0_c, beta0_c, seed_c, nu_c
   )
@@ -479,6 +469,7 @@ imr.default <- function(platform_data_list,
   results$feature_names <- feature_names
   results$covariate_names <- if (!is.null(cov)) colnames(cov)[-1] else character(0)
   results$model_bitstrings <- model_bitstrings
+  results$subject_ids <- stats::setNames(subgroup_ids_filtered, model_bitstrings)
   results$sample_size <- stats::setNames(sample_size, model_bitstrings)
   results$model_platforms <- lapply(model_platforms_c, function(x) x + 1L)
   results$platform_models <- lapply(platform_models_c, function(x) x + 1L)
@@ -538,6 +529,7 @@ imr.formula <- function(platform_data_list, data, platforms, id = "id",
   if (length(attr(terms_object, "offset")) > 0L) {
     .imr_abort("IMR does not support `offset()` terms in formulas.")
   }
+  .imr_check_formula_transforms(stats::delete.response(terms_object), names(formula_data))
   model_matrix <- stats::model.matrix(terms_object, mf)
   contrasts <- attr(model_matrix, "contrasts")
   xlevels <- stats::.getXlevels(terms_object, mf)
@@ -579,6 +571,7 @@ imr.formula <- function(platform_data_list, data, platforms, id = "id",
   )
   fit <- imr.imr_data(dat, ...)
   fit$call <- match.call()
+  fit$call[[1L]] <- quote(imr)
   fit$formula_data <- data
   fit$formula <- formula
   fit$terms <- terms_object
@@ -586,6 +579,55 @@ imr.formula <- function(platform_data_list, data, platforms, id = "id",
   fit$xlevels <- xlevels
   fit$formula_id <- id
   fit
+}
+
+# Inspect the predictor calls R will evaluate on new rows, after makepredictcall()
+# has inserted any parameters estimated on the training data.
+.imr_check_formula_transforms <- function(tt, columns) {
+  summaries <- c("mean", "sd", "var", "median", "quantile", "IQR", "mad",
+                 "min", "max", "range", "sum", "length", "rank",
+                 "weighted.mean", "cumsum", "cumprod", "cummin", "cummax")
+  check <- function(expr) {
+    if (!is.call(expr)) return(invisible(NULL))
+    fn <- expr[[1L]]
+    if (is.call(fn) && as.character(fn[[1L]])[1L] %in% c("::", ":::")) {
+      fn <- fn[[3L]]
+    }
+    name <- if (is.symbol(fn)) as.character(fn) else ""
+    if (name %in% c(summaries, "scale", "poly", "cut") && any(all.vars(expr) %in% columns)) {
+      unsafe <- name %in% summaries
+      if (name == "cut") {
+        breaks <- match.call(base::cut.default, expr)$breaks
+        if (is.symbol(breaks) && !as.character(breaks) %in% columns) {
+          breaks <- get0(as.character(breaks), envir = environment(tt))
+        }
+        # A single number specifies a bin count, not fixed cut points.
+        unsafe <- (is.numeric(breaks) && length(breaks) == 1L) ||
+          (is.call(breaks) && identical(breaks[[1L]], quote(c)) && length(breaks) == 2L)
+      } else if (name == "scale") {
+        args <- match.call(base::scale, expr)
+        unsafe <- is.null(args$center) || isTRUE(args$center) ||
+          is.null(args$scale) || isTRUE(args$scale)
+      } else if (name == "poly") {
+        unsafe <- is.null(expr$coefs) && !isTRUE(expr$raw)
+      }
+      if (unsafe) {
+        hint <- switch(name,
+          mean = , sd = paste0("Use `scale(x, scale = FALSE)` for centring ",
+                               "or `scale(x)` for standardization."),
+          scale = "Use `scale()` directly as a formula term.",
+          poly = "Use `poly()` directly as a formula term.",
+          cut = "Supply fixed cut points instead of a number of intervals.",
+          "Use a transformation that retains its training parameters."
+        )
+        .imr_abort(sprintf("`%s()` would recompute sample statistics at prediction time. %s",
+                           name, hint))
+      }
+    }
+    for (i in seq_along(expr)[-1L]) check(expr[[i]])
+  }
+  calls <- attr(tt, "predvars")
+  check(if (is.null(calls)) attr(tt, "variables") else calls)
 }
 
 
@@ -604,6 +646,7 @@ imr.imr_data <- function(platform_data_list, ...) {
     ...
   )
   fit$call <- match.call()
+  fit$call[[1L]] <- quote(imr)
   fit$input_data <- platform_data_list
   fit
 }
@@ -624,15 +667,15 @@ subgroup_data <- function(outcome, cov = NULL, platform_data_list) {
     x[x$id %in% ids_out_cov, , drop = FALSE]
   })
 
-  id_outcome <- unique(unlist(lapply(platforms, function(x) x$id)))
-  if (length(id_outcome) == 0L) {
+  all_ids <- .imr_platform_ids(platforms)
+  if (length(all_ids) == 0L) {
     .imr_abort(
       "No subjects have both outcome/covariate data and at least one platform."
     )
   }
-  outcome1 <- outcome[outcome$id %in% id_outcome, , drop = FALSE]
+  outcome1 <- outcome[outcome$id %in% all_ids, , drop = FALSE]
   cov1 <- if (!is.null(cov)) {
-    cov[cov$id %in% id_outcome, , drop = FALSE]
+    cov[cov$id %in% all_ids, , drop = FALSE]
   } else {
     NULL
   }
@@ -641,9 +684,6 @@ subgroup_data <- function(outcome, cov = NULL, platform_data_list) {
   if (!all(sapply(platforms, function(df) "id" %in% colnames(df)))) {
     .imr_abort("Each input data frame must have an `id` column.")
   }
-
-  # Create the union of all ids across platforms
-  all_ids <- unique(unlist(lapply(platforms, function(df) df$id)))
 
   # Build a presence matrix (rows = subjects, columns = platforms).
   presence <- do.call(cbind, lapply(platforms, function(df) all_ids %in% df$id))

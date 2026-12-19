@@ -1,9 +1,9 @@
-## Generates the `simIMR` example data set shipped with IntegMultiReg.
+## Generates the three simulated example data sets shipped with IntegMultiReg.
 ##
 ## Three platforms with deliberately overlapping but partially missing subjects
 ## induce several non-empty Venn subgroups; a handful of truly associated
 ## features per platform drive a latent linear predictor from which continuous,
-## binary and right-censored outcomes are derived.  Run from the package root:
+## binary and right-censored outcomes are derived.  Run from the package directory:
 ##   Rscript data-raw/make_simIMR.R
 
 set.seed(2024)
@@ -76,18 +76,17 @@ status <- as.integer(time <= cens)             # 1 = event, 0 = censored
 obstime <- pmin(time, cens)
 outcome.survival <- data.frame(id = id, time = obstime, status = status)
 
-simIMR <- list(
-  platforms = list(genomic = X, proteomic = Z, metabolomic = U),
-  covariates = CC,
-  outcome = outcome.binary,            # canonical demo outcome (binary)
-  outcome.binary = outcome.binary,
-  outcome.continuous = outcome.continuous,
-  outcome.survival = outcome.survival,
-  truth = truth
-)
-
-dir.create("data", showWarnings = FALSE)
-save(simIMR, file = "data/simIMR.rda", compress = "xz")
-cat("Wrote data/simIMR.rda\n")
-cat("Event rate (survival):", round(mean(status), 2),
-    "  Positive rate (binary):", round(mean(ybin), 2), "\n")
+platforms <- list(genomic = X, proteomic = Z, metabolomic = U)
+data_dir <- "data"
+dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+write_example <- function(outcome, type, name) {
+  object <- IntegMultiReg::imr_data(platforms, outcome, CC, type)
+  object$truth <- truth
+  path <- file.path(data_dir, paste0(name, ".rda"))
+  save(list = name, envir = list2env(setNames(list(object), name)),
+       file = path, compress = "xz")
+  message("Wrote ", path)
+}
+write_example(outcome.binary, "binary", "simIMR_binary")
+write_example(outcome.continuous, "continuous", "simIMR_continuous")
+write_example(outcome.survival, "right.censored", "simIMR_survival")

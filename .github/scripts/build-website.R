@@ -2,7 +2,7 @@ options(repos = c(CRAN = "https://cloud.r-project.org"))
 stopifnot(requireNamespace("pkgdown", quietly = TRUE))
 pkgdown::build_site(
   pkg = ".", examples = TRUE, preview = FALSE,
-  new_process = FALSE, install = TRUE, quiet = FALSE
+  new_process = FALSE, install = TRUE
 )
 required <- c(
   "index.html", "reference/index.html", "reference/imr.html",

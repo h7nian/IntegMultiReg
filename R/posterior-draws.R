@@ -19,7 +19,7 @@
 #' coefficients are exactly zero. Molecular and clinical slopes are on the
 #' subgroup-standardized predictor scale; responses are not standardized.
 #'
-#' Whole selection draws are resampled uniformly from `object$gam_sample`,
+#' Whole selection states are resampled uniformly from the retained draws,
 #' preserving their empirical joint distribution across subgroups. For each
 #' distinct subgroup model, a Gibbs sampler draws coefficients and variance
 #' conditional on the observed data. Binary and censored responses are augmented
@@ -39,20 +39,18 @@
 #' Log-time fits return coefficients for log time; identity-scale fits are
 #' retained only for historical compatibility.
 #'
-#' @return An `imr_posterior` object containing `beta` (one draws-by-coefficients
-#'   matrix per subgroup), `variance`, source `model_draw` indices, conditional
-#'   `diagnostics`, and the originating `fit`. Coefficient column names distinguish
-#'   clinical variables from platform features. Use `summary()`, `confint()`,
-#'   `coef()` and `predict()` on this object.
-#' @references
-#' Chekouo et al. (2017). \doi{10.1111/biom.12587}, Section 3.1 and Web Appendix C.
+#' @return An `imr_posterior` object. Use [coefficient_draws()] and
+#'   [variance_draws()] to extract samples by subgroup. Inspect the
+#'   conditional chains with [posterior_diagnostics()]. The methods
+#'   `coef()`, `confint()` and `vcov()` summarize regression coefficients.
+#' @seealso [predict.imr_posterior()]
 #' @export
 #' @examples
 #' \donttest{
 #' x <- data.frame(id = 1:40, marker = seq(-1, 1, length.out = 40))
 #' y <- data.frame(id = x$id, y = 1 + x$marker + sin(x$id) / 3)
-#' fit <- imr(list(assay = x), y, type_outcome = "continuous",
-#'            h0 = 1, sample_mcmc = c(500, 250), seed = 1)
+#' dat <- imr_data(list(assay = x), y, type_outcome = "continuous")
+#' fit <- imr(dat, hh = 1, sample_mcmc = c(500, 250), seed = 1)
 #' draws <- posterior_draws(fit, draws = 1000, burnin = 1000,
 #'                          conditional_draws = 1000, seed = 2)
 #' summary(draws)
@@ -120,7 +118,7 @@ posterior_draws <- function(object, draws = 1000L, burnin = 1000L,
   names(beta) <- names(variance) <- object$model_bitstrings
   diagnostics <- do.call(rbind, diagnostics)
   if (any(!is.finite(diagnostics$max_split_rhat) | diagnostics$max_split_rhat > 1.05)) {
-    .imr_warn("Conditional split R-hat exceeds 1.05 or is undefined; inspect `diagnostics` and increase burn-in/draws before using intervals.")
+    .imr_warn("Conditional split R-hat exceeds 1.05 or is undefined; inspect posterior_diagnostics() and increase burn-in/draws before using intervals.")
   }
   structure(list(beta = beta, variance = variance, model_draw = model_draw,
     diagnostics = diagnostics, fit = object,
@@ -174,9 +172,13 @@ posterior_draws <- function(object, draws = 1000L, burnin = 1000L,
 #' Summarize Regression Posterior Draws
 #' @param object,x An `imr_posterior` object returned by [posterior_draws()].
 #' @param level Equal-tail credible level, between zero and one.
-#' @param parm Currently only `"coefficients"`.
+#' @param subgroup Optional subgroup bitstring or index. Omit for a named list.
+#' @param parm Optional coefficient names or positive column indices.
+#' @param row.names,optional Reserved data frame arguments.
 #' @param ... Unused.
-#' @return `summary()` and `confint()` return coefficient tables by subgroup.
+#' @return summary() returns coefficient tables by subgroup. Convert the summary
+#'   to a single table with as.data.frame(). confint() returns lower and upper
+#'   credible limits. vcov() gives the empirical posterior covariance matrix.
 #'   `coef()` returns posterior mean coefficient vectors. `print()` returns
 #'   its argument invisibly. Effects are on subgroup-standardized predictor
 #'   scales. Intervals include zero-mass from inactive selection models.
@@ -187,24 +189,90 @@ NULL
 #' @export
 summary.imr_posterior <- function(object, level = .95, ...) {
   .imr_interval_level(level)
-  lapply(object$beta, function(x) {
+  tables <- lapply(object$beta, function(x) {
     q <- t(apply(x, 2L, stats::quantile, probs = c((1-level)/2, .5, (1+level)/2), names = FALSE))
     data.frame(term = colnames(x), mean = colMeans(x), sd = apply(x, 2L, stats::sd),
       lower = q[, 1L], median = q[, 2L], upper = q[, 3L],
       probability_nonzero = colMeans(x != 0), row.names = NULL)
   })
+  structure(tables, class = "summary.imr_posterior")
 }
 
 #' @rdname imr_posterior_methods
 #' @export
-confint.imr_posterior <- function(object, parm = "coefficients", level = .95, ...) {
-  if (!identical(parm, "coefficients")) .imr_abort("`parm` must be 'coefficients'.")
-  summary(object, level = level)
+as.data.frame.summary.imr_posterior <- function(x, row.names = NULL, optional = FALSE, ...) {
+  .imr_bind(x, "subgroup")
 }
 
 #' @rdname imr_posterior_methods
 #' @export
-coef.imr_posterior <- function(object, ...) lapply(object$beta, colMeans)
+print.summary.imr_posterior <- function(x, ...) {
+  d <- as.data.frame(x)
+  print(utils::head(d, 10L), digits = 4, row.names = FALSE)
+  if (nrow(d) > 10L) cat("Showing 10 of", nrow(d), "terms. Use as.data.frame() for all terms.\n")
+  invisible(x)
+}
+
+.imr_by_group <- function(object, field, subgroup, fun = identity) {
+  .imr_require(object, "imr_posterior")
+  x <- object[[field]]
+  if (is.null(subgroup)) return(lapply(x, fun))
+  fun(x[[.imr_index(subgroup, names(x), "subgroup")]])
+}
+
+#' @rdname imr_posterior_methods
+#' @export
+confint.imr_posterior <- function(object, parm = NULL, level = .95,
+                                  subgroup = NULL, ...) {
+  .imr_interval_level(level)
+  .imr_by_group(object, "beta", subgroup, function(x) {
+    if (!is.null(parm)) {
+      j <- .imr_index(parm, colnames(x), "parm", multiple = TRUE)
+      x <- x[, j, drop = FALSE]
+    }
+    q <- t(apply(x, 2L, stats::quantile, probs = c((1-level)/2, (1+level)/2),
+                 names = FALSE))
+    dimnames(q) <- list(colnames(x), c("lower", "upper"))
+    q
+  })
+}
+
+#' @rdname imr_posterior_methods
+#' @export
+coef.imr_posterior <- function(object, subgroup = NULL, ...) {
+  .imr_by_group(object, "beta", subgroup, colMeans)
+}
+
+#' @rdname imr_posterior_methods
+#' @export
+vcov.imr_posterior <- function(object, subgroup = NULL, ...) {
+  .imr_by_group(object, "beta", subgroup, stats::cov)
+}
+
+#' Extract posterior samples and conditional diagnostics
+#'
+#' @param object A result from [posterior_draws()].
+#' @param subgroup Optional subgroup bitstring or index.
+#' @return Coefficient matrices (one column per term) or residual variance
+#'   vectors by subgroup, or one such matrix or vector when selected.
+#'   posterior_diagnostics() gives a data frame of conditional chain diagnostics.
+#' @export
+coefficient_draws <- function(object, subgroup = NULL) {
+  .imr_by_group(object, "beta", subgroup)
+}
+
+#' @rdname coefficient_draws
+#' @export
+variance_draws <- function(object, subgroup = NULL) {
+  .imr_by_group(object, "variance", subgroup)
+}
+
+#' @rdname coefficient_draws
+#' @export
+posterior_diagnostics <- function(object) {
+  .imr_require(object, "imr_posterior")
+  object$diagnostics
+}
 
 #' @rdname imr_posterior_methods
 #' @export
@@ -242,11 +310,11 @@ print.imr_posterior <- function(x, ...) {
 #'   For log-time fits, point predictions are medians of the simulated
 #'   quantities. A time-scale posterior mean need not exist under an
 #'   inverse-gamma variance mixture, so a sample mean is not reported.
-#' @return A list of data frames by subgroup, with `id`, `predict`, `lower`
+#' @return An imr_prediction object grouped by subgroup, with `id`, `predict`, `lower`
 #'   and `upper`. The point prediction is the Monte Carlo mean except for
 #'   log-time survival fits, where it is the median.
 #' @export
-predict.imr_posterior <- function(object, newdata, platform_names = NULL,
+predict.imr_posterior <- function(object, newdata = NULL, platform_names = NULL,
                                   covariates = NULL, type = c("mean", "response"),
                                   level = .95, seed = 1L, ...) {
   type <- match.arg(type)
@@ -255,15 +323,17 @@ predict.imr_posterior <- function(object, newdata, platform_names = NULL,
   fit <- object$fit
   inputs <- .imr_prediction_inputs(fit, newdata, platform_names, covariates)
   if (!is.null(inputs$empty)) {
-    return(lapply(inputs$empty, function(x) {
+    return(.imr_predictions(lapply(inputs$empty, function(x) {
       x$lower <- numeric()
       x$upper <- numeric()
       x
-    }))
+    }), inputs$excluded))
   }
   rng <- .imr_save_rng()
   on.exit(.imr_restore_rng(rng), add = TRUE)
   set.seed(seed)
+  probs <- c((1 - level) / 2, (1 + level) / 2)
+  binary_response <- fit$type_outcome == "binary" && type == "response"
   out <- lapply(seq_along(object$beta), function(g) {
     ids <- inputs$sample_ids[[g]]
     if (!length(ids)) return(data.frame(id = ids, predict = numeric(), lower = numeric(), upper = numeric()))
@@ -282,12 +352,16 @@ predict.imr_posterior <- function(object, newdata, platform_names = NULL,
       }
     }
     if (any(!is.finite(values))) .imr_abort("Non-finite posterior predictions; inspect tail behavior and variance draws.")
-    q <- apply(values, 2L, stats::quantile, probs = c((1-level)/2, (1+level)/2), names = FALSE)
+    q <- if (binary_response) {
+      apply(values, 2L, .imr_binary_quantiles, probs = probs)
+    } else {
+      apply(values, 2L, stats::quantile, probs = probs, type = 7L, names = FALSE)
+    }
     point <- if (fit$type_outcome == "right.censored" && identical(fit$response_scale, "log")) {
       apply(values, 2L, stats::median)
     } else colMeans(values)
     data.frame(id = ids, predict = point, lower = q[1L, ], upper = q[2L, ], row.names = NULL)
   })
   names(out) <- paste0("model:", fit$model_bitstrings)
-  out
+  .imr_predictions(out, inputs$excluded)
 }

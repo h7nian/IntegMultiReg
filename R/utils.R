@@ -1,5 +1,20 @@
 ## Internal helpers.
 
+# Combine labels, never the internal integer codes of factor IDs.
+.imr_platform_ids <- function(platforms) {
+  ids <- lapply(platforms, function(x) {
+    if (is.factor(x$id)) as.character(x$id) else x$id
+  })
+  unique(unlist(ids, use.names = FALSE))
+}
+
+# Keep exact empirical CDF jumps on the lower observation when a computed
+# tail probability rounds upward, e.g. (1 - .95) / 2 > 1 / 40.
+.imr_binary_quantiles <- function(x, probs) {
+  stats::quantile(x, probs = pmax(0, probs - .Machine$double.eps),
+                  type = 1L, names = FALSE)
+}
+
 #' @keywords internal
 #' @noRd
 .imr_abort <- function(message) {
@@ -10,6 +25,21 @@
 #' @noRd
 .imr_warn <- function(message) {
   warning(message, call. = FALSE)
+}
+
+#' @keywords internal
+#' @noRd
+.imr_check_mrf_size <- function(platform_models, platform_names) {
+  counts <- lengths(platform_models)
+  over <- which(counts > 30L)
+  if (length(over)) {
+    i <- over[1L]
+    .imr_abort(sprintf(
+      paste0("Platform '%s' occurs in %d retained availability subgroups. ",
+             "The MRF normalizer supports at most 30 retained subgroups per platform."),
+      platform_names[[i]], counts[[i]]
+    ))
+  }
 }
 
 #' @keywords internal
@@ -87,11 +117,18 @@
 
 #' @keywords internal
 #' @noRd
+.imr_check_columns <- function(x, arg) {
+  if (anyNA(names(x)) || any(!nzchar(trimws(names(x)))) || anyDuplicated(names(x))) {
+    .imr_abort(sprintf("`%s` must have unique, non-empty column names.", arg))
+  }
+}
+
 .imr_check_id_frame <- function(x, arg, require_rows = TRUE,
                                 require_features = TRUE) {
   if (!is.data.frame(x)) {
     .imr_abort(sprintf("`%s` must be a data frame.", arg))
   }
+  .imr_check_columns(x, arg)
   if (!identical(names(x)[1], "id")) {
     .imr_abort(sprintf("`%s` must have `id` as its first column.", arg))
   }
@@ -103,6 +140,9 @@
   }
   if (anyNA(x$id)) {
     .imr_abort(sprintf("`%s$id` must not contain missing values.", arg))
+  }
+  if (any(!nzchar(trimws(as.character(x$id))))) {
+    .imr_abort(sprintf("`%s$id` must not contain empty identifiers.", arg))
   }
   if (anyDuplicated(x$id)) {
     .imr_abort(sprintf("`%s$id` must contain unique subject identifiers.", arg))

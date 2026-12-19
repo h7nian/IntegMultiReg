@@ -18,37 +18,34 @@ Every data frame must contain the subject identifier and at least one
 finite numeric feature.}
 
 \item{outcome}{Optional outcome data frame. It is required when the object is
-passed to [imr()] and may be omitted for prediction data. For binary and
+passed to \code{\link[=imr]{imr()}} and may be omitted for prediction data. For binary and
 continuous outcomes it contains the identifier and response; for
 right-censored outcomes it contains the identifier, time and status.}
 
 \item{covariates}{Optional data frame containing the identifier followed by
 clinical covariates.}
 
-\item{type_outcome}{Optional outcome type: `"binary"`, `"continuous"` or
-`"right.censored"`. It is required when `outcome` is supplied.}
+\item{type_outcome}{Optional outcome type: \code{"binary"}, \code{"continuous"} or
+\code{"right.censored"}. It is required when \code{outcome} is supplied.}
 
-\item{id}{Name of the subject-identifier column in every supplied data frame.}
+\item{id}{Name of the subject-identifier column in every supplied data frame.
+Factor identifiers are converted to their character labels before matching.}
 }
 \value{
-An object of class `"imr_data"` with components `platforms`,
-  `outcome`, `covariates`, `type_outcome`, `id`, `availability` and
-  `subgroup_sizes`, `n_platform_subjects` and `excluded_ids`. Availability
-  summaries include only subjects with all required outcome/covariate rows.
+An \code{imr_data} object with aligned input tables and availability
+metadata. Its summary covers subjects with all required rows.
+Use \code{\link[=model_inputs]{model_inputs()}} for individual tables and \code{as.data.frame()}
+for subject-level availability.
 }
 \description{
-`imr_data()` creates a validated data object shared by model fitting and
-prediction. It standardizes the subject identifier to `id`, records the
+\code{imr_data()} creates a validated data object shared by model fitting and
+prediction. It standardizes the subject identifier to \code{id}, records the
 observed-platform pattern for every subject and catches alignment problems
 before the MCMC sampler is called.
 }
 \examples{
-data("simIMR", package = "IntegMultiReg")
-dat <- imr_data(
-  platforms = simIMR$platforms,
-  outcome = simIMR$outcome.binary,
-  covariates = simIMR$covariates,
-  type_outcome = "binary"
-)
-dat
+summary(simIMR_binary)
+x <- data.frame(id = 1:3, protein = c(1, 3, 2))
+y <- data.frame(id = 1:3, event = c(1, 0, 0))
+imr_data(list(assay = x), y, type_outcome = "binary")
 }

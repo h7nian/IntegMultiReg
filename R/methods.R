@@ -13,6 +13,10 @@
   m
 }
 
+.imr_peak <- function(m) {
+  list(value = apply(m, 2L, max), group = rownames(m)[apply(m, 2L, which.max)])
+}
+
 ## Internal: generic platform labels used to decode availability bitstrings.
 #' @keywords internal
 #' @noRd
@@ -42,13 +46,17 @@
 #' posterior inclusion probabilities, mPIP) of a fitted model.
 #'
 #' @param object A fitted object of class `"imr"`.
-#' @param ... Unused; present for S3 compatibility.
+#' @param platform Optional platform name or index to return a single matrix.
 #' @return A named list with one matrix per platform.  Rows are the subgroups
 #'   containing that platform (labelled by their availability bitstrings) and
 #'   columns are the platform features.
 #' @seealso [imr()]
 #' @export
-coef.imr <- function(object, ...) {
+inclusion_probabilities <- function(object, platform = NULL) {
+  .imr_require(object, "imr")
+  if (!is.null(platform)) {
+    return(.imr_mpip(object, .imr_index(platform, platform_names(object), "platform")))
+  }
   out <- lapply(seq_len(object$n_platform), function(l) .imr_mpip(object, l))
   names(out) <- object$platform_names
   out
@@ -126,8 +134,9 @@ print.imr <- function(x, threshold = 0.5, rank = FALSE, top = 5, ...) {
         cat("    (no selectable features)\n")
         next
       }
-      maxp <- apply(m, 2, max)
-      which_sg <- rownames(m)[apply(m, 2, which.max)]
+      peak <- .imr_peak(m)
+      maxp <- peak$value
+      which_sg <- peak$group
       ord <- order(maxp, decreasing = TRUE)
       ord <- ord[seq_len(min(top, length(ord)))]
       tab <- data.frame(
@@ -179,13 +188,14 @@ summary.imr <- function(object, threshold = 0.5, ...) {
                                   subgroup = character(0))
       next
     }
-    maxp <- apply(m, 2, max)
-    which_sg <- rownames(m)[apply(m, 2, which.max)]
+    peak <- .imr_peak(m)
+    maxp <- peak$value
+    which_sg <- peak$group
     keep <- which(maxp > threshold)
     ord <- keep[order(maxp[keep], decreasing = TRUE)]
     selected[[l]] <- data.frame(
       feature = colnames(m)[ord],
-      max_mpip = round(maxp[ord], 3),
+      max_mpip = maxp[ord],
       subgroup = which_sg[ord],
       row.names = NULL,
       stringsAsFactors = FALSE
@@ -218,6 +228,7 @@ print.summary.imr <- function(x, ...) {
     cat(sprintf("Platform '%s': %d selected feature(s)\n",
                 x$platform_names[l], nrow(df)))
     if (nrow(df) > 0) {
+      df$max_mpip <- round(df$max_mpip, 3L)
       print(df, row.names = FALSE)
     }
     cat("\n")
@@ -229,7 +240,7 @@ print.summary.imr <- function(x, ...) {
 #' Plot Method for IMR Fits
 #'
 #' @description
-#' Visualizes a fitted `"imr"` object.  Three plot types are available:
+#' Visualizes a fitted `"imr"` object.  Five plot types are available:
 #' \describe{
 #'   \item{`"selection"`}{Heatmap of the marginal posterior inclusion
 #'     probabilities (mPIP), one panel per platform, with features on the
@@ -249,18 +260,17 @@ print.summary.imr <- function(x, ...) {
 #' @param x A fitted object of class `"imr"`.
 #' @param type Character; one of `"selection"` (default), `"theta"`,
 #'   `"trace"`, `"theta_trace"` or `"selection_trace"`.
-#' @param platform Optional integer vector selecting which platforms to display
-#'   for the `"selection"` and `"theta"` plots; defaults to all platforms.
-#' @param parameter Positive integer selecting a theta-pair column for
+#' @param platform Platform names or indices. Heatmaps show all platforms
+#'   by default. Parameter traces use one platform.
+#' @param parameter Subgroup pair (two bitstrings), pair label or column index for
 #'   `type = "theta_trace"`.
-#' @param subgroup Positive integer selecting a platform-specific subgroup row
+#' @param subgroup Bitstring or platform-specific row index
 #'   for `type = "selection_trace"`.
-#' @param feature Positive integer selecting a feature column for
+#' @param feature Feature name or column index for
 #'   `type = "selection_trace"`.
 #' @param base_cex Overall text-size multiplier. The `cex_*` arguments default
 #'   to values derived from this multiplier (default `1`).
-#' @param cex_axis Axis-label size multiplier. If `NULL`, a plot-specific
-#'   default derived from `base_cex` is used.
+#' @param cex_axis Axis-label size multiplier derived from `base_cex` by default.
 #' @param cex_lab Axis-title size multiplier. If `NULL`, a plot-specific
 #'   default derived from `base_cex` is used.
 #' @param cex_main Main-title size multiplier. If `NULL`, a plot-specific
@@ -274,8 +284,7 @@ print.summary.imr <- function(x, ...) {
 #'   legend be drawn (default `TRUE`)?
 #' @param legend_width Relative width of the intensity-legend panel for
 #'   `"selection"` plots (default `0.28`).
-#' @param mar,mgp Optional graphical margin and axis-title placement vectors
-#'   passed to [graphics::par()] for finer layout control.
+#' @param mar,mgp Margins and axis spacing passed to [graphics::par()].
 #' @param ... Further graphical parameters passed to the underlying plotting
 #'   functions.
 #' @return `NULL`, invisibly; called for the side effect of producing a plot.
@@ -315,15 +324,7 @@ plot.imr <- function(x, type = c("selection", "theta", "trace",
     legend_width, "legend_width", length = 1, positive = TRUE
   )
   if (!is.null(platform)) {
-    if (!is.numeric(platform) || length(platform) == 0L ||
-        any(!is.finite(platform)) || any(platform != as.integer(platform)) ||
-        any(platform < 1L) || any(platform > x$n_platform)) {
-      .imr_abort(sprintf(
-        "`platform` must contain whole-number indices between 1 and %d.",
-        x$n_platform
-      ))
-    }
-    platform <- as.integer(platform)
+    platform <- .imr_index(platform, x$platform_names, "platform", multiple = TRUE)
   }
 
   op <- graphics::par(no.readonly = TRUE)
@@ -356,25 +357,23 @@ plot.imr <- function(x, type = c("selection", "theta", "trace",
     graphics::par(mar = pp$mar, mgp = pp$mgp)
     trace_col <- if (is.null(col)) .imr_plot_trace_colour() else col
     if (type == "theta_trace") {
-      samples <- x$theta_sample[[platform]]
+      samples <- interaction_draws(x, platform)
       if (is.null(samples) || ncol(samples) == 0L) {
         .imr_abort("The selected platform has no sampled theta interactions.")
       }
-      parameter <- .imr_check_integer_scalar(
-        parameter, "parameter", min = 1L, max = ncol(samples)
-      )
+      if (is.character(parameter) && length(parameter) == 2L) {
+        pair <- paste(parameter, collapse = ":")
+        parameter <- if (pair %in% colnames(samples)) pair else paste(rev(parameter), collapse = ":")
+      }
+      parameter <- .imr_index(parameter, colnames(samples), "parameter")
       values <- samples[, parameter]
       title <- sprintf("Theta trace: %s, pair %d",
                        x$platform_names[platform], parameter)
       ylab <- "Theta"
     } else {
       template <- .imr_mpip(x, platform)
-      subgroup <- .imr_check_integer_scalar(
-        subgroup, "subgroup", min = 1L, max = nrow(template)
-      )
-      feature <- .imr_check_integer_scalar(
-        feature, "feature", min = 1L, max = ncol(template)
-      )
+      subgroup <- .imr_index(subgroup, rownames(template), "subgroup")
+      feature <- .imr_index(feature, colnames(template), "feature")
       values <- vapply(
         x$gam_sample,
         function(draw) as.numeric(draw[[platform]][subgroup, feature]),
@@ -484,4 +483,11 @@ plot.imr <- function(x, type = c("selection", "theta", "trace",
     graphics::box(bty = "n")
   }
   invisible(NULL)
+}
+
+#' @rdname summary.imr
+#' @param row.names,optional Reserved data frame arguments.
+#' @export
+as.data.frame.summary.imr <- function(x, row.names = NULL, optional = FALSE, ...) {
+  .imr_bind(x$selected, "platform")
 }
